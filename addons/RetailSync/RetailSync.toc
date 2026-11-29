@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: RetailSync
+## Version: 1.0.0
+## Notes: Applies your retail settings to WoW Forever once.
+## Notes-koKR: 리테일 기본 설정을 포에버에 한 번 적용합니다.
+## Category: User Interface
+## SavedVariables: RetailSyncDB
+## SavedVariablesPerCharacter: RetailSyncCharDB
+
+RetailSyncData.lua
+RetailSync.lua
