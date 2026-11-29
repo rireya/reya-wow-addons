@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: ChatLevel
+## Version: 1.0.0
+## Notes: Shows a sender's level before chat messages when the level is known.
+## Notes-koKR: 채팅에서 레벨을 이미 아는 사람의 메시지 앞에 레벨을 붙입니다.
+## Category: Chat
+## SavedVariables: ChatLevelDB
+
+ChatLevel.lua
