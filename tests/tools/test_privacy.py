@@ -23,6 +23,15 @@ TankAlertDB = {
 ["log"] = { { ["kind"] = "aggro", ["text"] = "|cffc69b6d모래|r 어그로!" } },
 }
 '''
+DEATH = '''
+DeathLogDB = {
+["deaths"] = { {
+["zone"] = "엘윈 숲",
+["enemies"] = { { ["name"] = "Corvin", ["surname"] = "Ashby", ["class"] = "도적", ["guild"] = "새벽빛" } },
+["hits"] = { { ["spellName"] = "사악한 일격", ["sourceName"] = "Mirela" } },
+} },
+}
+'''
 
 
 def fake_wow(root):
@@ -31,6 +40,7 @@ def fake_wow(root):
     (account / "SavedVariables").mkdir(parents=True)
     (account / "SavedVariables" / "LootCount.lua").write_text(LOOT, encoding="utf-8")
     (account / "SavedVariables" / "TankAlert.lua").write_text(TANK, encoding="utf-8")
+    (account / "SavedVariables" / "DeathLog.lua").write_text(DEATH, encoding="utf-8")
     (root / "_retail_" / "WTF" / "Account" / "ACCT123" / "Azshara" / "통통레야").mkdir(parents=True)
 
 
@@ -40,9 +50,9 @@ def test_names_from_folders_and_saves():
         fake_wow(root)
         names = privacy_check.collect_names(root, extra_words=["SecretWord"], allow=set())
         for name in ("ACCT123", "Haneul-Solis", "Haneul", "Solis", "통통레야", "Arden", "고구마칩", "Brisa",
-                     "Arden Vale", "모래", "SecretWord"):
+                     "Arden Vale", "모래", "SecretWord", "Corvin Ashby", "Corvin", "Ashby", "Mirela"):
             assert name in names, (name, sorted(names))
-        for not_name in ("MAGE", "Copper Ore", "SavedVariables", "92", "Azshara"):
+        for not_name in ("MAGE", "Copper Ore", "SavedVariables", "92", "Azshara", "엘윈 숲", "새벽빛", "사악한 일격"):
             assert not_name not in names, (not_name, sorted(names))
 
 

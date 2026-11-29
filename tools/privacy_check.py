@@ -10,6 +10,7 @@
     - LootCountDB: members의 키, owner, who, by, winner, playerName 값, 사람 표(members, players, trades,
       claims, winner) 안의 name, key 값
     - TankAlertDB: 기록 글의 |cff……이름|r
+    - DeathLogDB: 죽을 때 근처에 있던 적의 이름과 성, 죽음 기록의 sourceName
   - .local/private-words.txt (한 줄에 하나, # 뒤는 주석)
 빼는 이름:
   - tools/privacy_allow.txt: 공개해도 되는 지어낸 이름
@@ -89,6 +90,21 @@ def _walk_tank(db, names):
             names.update(COLORED.findall(entry["text"]))
 
 
+def _walk_deaths(db, names):
+    """DeathLogDB: 죽을 때 근처에 있던 적(이름과 성)과 죽음 기록의 때린 사람(sourceName)."""
+    deaths = db.get("deaths") if isinstance(db, dict) else None
+    for death in (deaths or {}).values():
+        if not isinstance(death, dict):
+            continue
+        for enemy in (death.get("enemies") or {}).values():
+            if isinstance(enemy, dict) and isinstance(enemy.get("name"), str):
+                surname = enemy.get("surname")
+                names |= _with_parts(enemy["name"] + (" " + surname if isinstance(surname, str) and surname else ""))
+        for hit in (death.get("hits") or {}).values():
+            if isinstance(hit, dict) and isinstance(hit.get("sourceName"), str):
+                names |= _with_parts(hit["sourceName"])
+
+
 def collect_names(wow_root, extra_words=(), allow=()):
     names = _folder_names(wow_root)
     accounts = pathlib.Path(wow_root) / "_forever_" / "WTF" / "Account"
@@ -96,6 +112,8 @@ def collect_names(wow_root, extra_words=(), allow=()):
         _walk_loot(svread.load(path).get("LootCountDB"), names)
     for path in accounts.glob("*/SavedVariables/TankAlert.lua"):
         _walk_tank(svread.load(path).get("TankAlertDB"), names)
+    for path in accounts.glob("*/SavedVariables/DeathLog.lua"):
+        _walk_deaths(svread.load(path).get("DeathLogDB"), names)
     names.update(extra_words)
     allow = set(allow)
     cleaned = {name.strip() for name in names if isinstance(name, str)}
