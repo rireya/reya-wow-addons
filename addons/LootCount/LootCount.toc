@@ -1,0 +1,22 @@
+## Interface: 16001
+## Title: Loot Ledger
+## Version: 1.0.0
+## Notes: Counts the bind-on-pickup items each group member gets in dungeons and raids.
+## Notes-koKR: 던전·공격대에서 파티원이 가져간 획득 시 귀속 템을 사람별로 세어 보여 줍니다.
+## Category: Loot
+## SavedVariables: LootCountDB
+## IconTexture: Interface\Icons\INV_Misc_Bag_10
+## AddonCompartmentFunc: LootCount_Toggle
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+LootCount.lua
+Dock.lua
+Entry.lua
+Rolls.lua
+GameRolls.lua
+MasterLoot.lua
+Trades.lua
+Payout.lua

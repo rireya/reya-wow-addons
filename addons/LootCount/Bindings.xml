@@ -1,0 +1,5 @@
+<Bindings>
+    <Binding name="LOOTCOUNT_TOGGLE" header="LOOTCOUNT" category="ADDONS">
+        LootCount_Toggle()
+    </Binding>
+</Bindings>
