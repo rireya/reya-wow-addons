@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: TankAlert
+## Version: 1.0.0
+## Notes: Aggro and taunt alerts for tanks, with sound and on-screen text.
+## Notes-koKR: 탱커용 어그로·도발 경보를 소리와 화면 글자로 보여 줍니다.
+## Category: Combat
+## SavedVariables: TankAlertDB
+
+TankAlert.lua
