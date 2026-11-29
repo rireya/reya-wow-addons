@@ -14,6 +14,7 @@ WoW Forever용으로 직접 만든 애드온 저장소다. WoW Forever는 클래
 | TankAlert | TankAlert | `/tankalert` | TankAlertDB |
 | ChatLevel | ChatLevel | `/chatlevel` | ChatLevelDB |
 | RetailSync | RetailSync | `/retailsync` | RetailSyncDB, RetailSyncCharDB |
+| DeathLog | Death Log | `/죽음`, `/deathlog` | DeathLogDB |
 
 폴더 이름과 저장 변수 이름은 **절대 바꾸지 않는다**. 바꾸면 저장된 데이터, 키 설정, RetailSync 되돌리기 기록이 끊긴다. 보이는 이름은 TOC `## Title`과 코드의 TITLE로 바꾼다.
 

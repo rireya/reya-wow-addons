@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Death Log
+## Version: 0.1.0
+## Notes: Remembers nearby enemy players and the last hits when you die, so you can see who killed you.
+## Notes-koKR: 죽었을 때 근처에 있던 적 플레이어와 마지막에 맞은 공격을 기록해, 누가 죽였는지 볼 수 있게 합니다.
+## Category: Combat
+## SavedVariables: DeathLogDB
+
+DeathLog.lua

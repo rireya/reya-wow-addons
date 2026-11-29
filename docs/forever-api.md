@@ -26,6 +26,10 @@
 | 버프 | 숨김일 수 있다. 정의의 격노는 전투 중에 못 읽는다 (확인) |
 | `PLAYER_SWING(duration, swingType)`, `C_SwingTimer`, `PLAYER_SWING_RANGE_UPDATE` | 포에버 전용 평타 신호 (코드: EllesmereUI) |
 | `UI_ERROR_MESSAGE`(오류 종류, 글), `GetGameMessageInfo` | 읽힘 (코드: EllesmereUI가 종류 이름을 모두 읽는다). 방향 오류를 읽는지는 **모름**: TankAlert 대상 방향 경보가 세고 있다 |
+| 내장 피해 미터 `C_DamageMeter`와 죽음 기록 `C_DeathRecap.GetRecapEvents` | 있다 (코드: EllesmereUI 피해 미터의 포에버 전용 처리) |
+| ↳ 피해 미터의 죽음 항목 | 내 항목의 `isLocalPlayer`는 숨김이 아니다. 전투 중에는 이름, sourceGUID, deathTimeSeconds가 숨김이다 |
+| ↳ 죽음 기록의 칸 | EllesmereUI는 spellName, spellId, amount, overkill, event, currentHP, timestamp를 쓴다. 때린 사람 이름 칸이 있는지는 **모름**: Death Log가 세고 있다 |
+| 적 플레이어의 이름, 길드, 그 사람이 나를 대상으로 잡았는지 | 바깥 필드에서는 **모름**: Death Log가 세고 있다. 인스턴스 PvP에서는 숨김 (코드: EllesmereUI) |
 | `UnitPosition` | 인스턴스 안에서는 숨겨진다 (코드: ForeverDungeonRoutes) |
 | 몹(NPC) 위치 | 읽을 수 없다. 앞뒤 판단이 안 된다 |
 
