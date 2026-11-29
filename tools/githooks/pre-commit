@@ -1,0 +1,8 @@
+#!/bin/sh
+# 커밋 직전 검사 (tools/setup.py가 git config core.hooksPath tools/githooks 로 이 폴더를 쓰게 한다).
+# 1. 올리려는 파일에 실제 이름(파티원, 내 캐릭터, 계정)이 없는지
+# 2. 애드온 검사(check.py)가 통과하는지
+# 둘 중 하나라도 실패하면 커밋하지 않는다. 고친 뒤 다시 git add 하고 커밋한다.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+python -I tools/privacy_check.py --staged < /dev/null || exit 1
+python -I tools/check.py < /dev/null || exit 1

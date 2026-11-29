@@ -1,0 +1,11 @@
+# 글 파일은 어느 컴퓨터에서 받아도 LF로 둔다.
+# (편집 스크립트가 CRLF 파일을 거부하고, check.py도 CRLF를 실패로 본다.)
+* text=auto eol=lf
+
+*.tga binary
+*.blp binary
+*.ttf binary
+*.ogg binary
+*.mp3 binary
+*.png binary
+*.zip binary

@@ -1,0 +1,9 @@
+# 공개해도 되는 이름: 코드의 시험 데이터와 문서에서 쓰는 지어낸 이름.
+# privacy_check.py가 진짜 이름 목록에서 이 이름들은 뺀다. 진짜 사람 이름은 절대 여기에 적지 않는다
+# (흔한 낱말과 겹친 진짜 이름은 .local/privacy-allow.txt에 적는다).
+Jiho
+Arden
+Minjun Hwang
+고구마칩
+나무
+별 하늘

@@ -1,0 +1,18 @@
+# 이 PC에만 있는 설정과 개인 단어 목록 (게임 경로, 진짜 이름 등)
+.local/
+
+# 만든 zip
+dist/
+
+# Python
+__pycache__/
+*.pyc
+
+# 게임 저장 데이터는 절대 올리지 않는다
+WTF/
+SavedVariables/
+*.bak
+
+# Windows
+Thumbs.db
+desktop.ini

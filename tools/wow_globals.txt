@@ -1,0 +1,47 @@
+# check.py가 "아는 전역"으로 보는 이름. 띄어쓰기나 줄바꿈으로 나눈다. # 뒤는 주석.
+# 처음 목록(2026-11-29)은 애드온 4개가 실제로 쓰는 전역을 하나씩 보고 넣었다.
+# check.py가 "모르는 이름"을 알리면, 오타가 아니라 진짜 게임 이름인지 확인한 뒤에만 여기에 넣는다.
+
+# Lua 5.1 기본 (WoW에 있는 것)
+_G _VERSION assert error getmetatable setmetatable ipairs pairs next pcall xpcall print rawequal rawget rawset
+select tonumber tostring type unpack coroutine string table math bit
+
+# WoW가 더한 Lua 도우미
+strsplit strjoin strtrim strconcat strlower strupper strlen strsub strfind strmatch strrep strbyte strchar
+format gsub gmatch tinsert tremove tContains sort wipe floor ceil abs max min date time difftime
+CopyTable debugstack geterrorhandler seterrorhandler securecall hooksecurefunc issecure issecretvalue
+
+# 프레임과 UI
+CreateFrame UIParent GameTooltip GameFontNormal ChatFontNormal STANDARD_TEXT_FONT UISpecialFrames
+HideUIPanel ShowUIPanel Settings SettingsPanel InterfaceOptions_AddCategory MenuUtil MenuResponse
+StaticPopupDialogs StaticPopup_Show SlashCmdList ChatFrameUtil ChatEdit_InsertLink
+ChatFrame_AddMessageEventFilter TradeFrameRecipientNameText DressUpItemLink CreateColor CurveConstants
+GetCursorPosition IsMouseButtonDown IsShiftKeyDown IsControlKeyDown IsAltKeyDown
+RAID_CLASS_COLORS ITEM_QUALITY_COLORS
+
+# 이름공간 (C_*)과 열거형
+C_AddOns C_CVar C_ChatInfo C_ClassColor C_Container C_CurveUtil C_EncodingUtil C_FriendList C_GuildInfo
+C_Item C_LootHistory C_Secrets C_Spell C_Timer C_UnitAuras Enum Item LibStub
+
+# 유닛
+UnitName UnitClass UnitLevel UnitGUID UnitExists UnitIsUnit UnitIsPlayer UnitIsConnected UnitIsDead
+UnitIsDeadOrGhost UnitCanAttack UnitAffectingCombat UnitGroupRolesAssigned UnitThreatSituation
+UnitDetailedThreatSituation UnitHasEffectivelyTankAura UnitPowerPercent UnitPowerType GetUnitSpeed
+GetShapeshiftFormID
+
+# 파티, 길드, 인스턴스
+IsInGroup IsInRaid IsInGuild IsInInstance GetInstanceInfo GetNumGroupMembers GetNumSubgroupMembers
+GetNumGuildMembers GetGuildRosterInfo Ambiguate InCombatLockdown GetTime GetMoney GetLocale
+
+# 전리품과 거래
+GetNumLootItems GetLootSlotLink GetLootRollItemLink GetMasterLootCandidate GiveMasterLoot
+GetInventoryItemLink GetPlayerTradeMoney GetTargetTradeMoney GetTradePlayerItemInfo GetTradePlayerItemLink
+GetTradeTargetItemInfo GetTradeTargetItemLink NUM_BAG_SLOTS
+
+# 채팅, 소리, 오류 문구, 키 설정
+SendChatMessage PlaySound SOUNDKIT GetGameMessageInfo GetBinding GetCurrentBindingSet GetNumBindings
+LoadBindings SaveBindings SetBinding GetModifiedClick IsModifiedClick SetModifiedClick
+
+# 게임의 전역 글과 상수
+YES NO YOU UNKNOWN UNKNOWNOBJECT ADDONS KEY_BINDINGS LE_PARTY_CATEGORY_INSTANCE RANDOM_ROLL_RESULT
+LOOT_ITEM LOOT_ITEM_MULTIPLE LOOT_ITEM_SELF LOOT_ITEM_SELF_MULTIPLE LOOT_ROLL_WON LOOT_ROLL_YOU_WON
