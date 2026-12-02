@@ -28,7 +28,12 @@ DeathLogDB = {
 ["deaths"] = { {
 ["zone"] = "엘윈 숲",
 ["enemies"] = { { ["name"] = "Corvin", ["surname"] = "Ashby", ["class"] = "도적", ["guild"] = "새벽빛" } },
-["hits"] = { { ["spellName"] = "사악한 일격", ["sourceName"] = "Mirela" } },
+["hits"] = {
+{ ["spellName"] = "사악한 일격", ["sourceName"] = "Mirela", ["sourceGUID"] = "Player-92-0AAA" },
+{ ["event"] = "SWING_DAMAGE", ["sourceName"] = "Dara", ["sourceGUID"] = "Pet-0-4372-0-12-0001" },
+{ ["event"] = "SWING_DAMAGE", ["sourceName"] = "Eli" },
+{ ["event"] = "SWING_DAMAGE", ["sourceName"] = "죽음의 허수아비", ["sourceGUID"] = "Creature-0-4372-0-12-299-0001" },
+},
 } },
 }
 '''
@@ -54,6 +59,19 @@ def test_names_from_folders_and_saves():
             assert name in names, (name, sorted(names))
         for not_name in ("MAGE", "Copper Ore", "SavedVariables", "92", "Azshara", "엘윈 숲", "새벽빛", "사악한 일격"):
             assert not_name not in names, (not_name, sorted(names))
+
+
+def test_death_recap_keeps_players_and_pets_not_mobs():
+    """죽음 기록의 때린 사람: 플레이어와 펫(이름을 사람이 짓는다), GUID를 모르면 넣는다. 몹 이름은 사람 이름이 아니다.
+    2026-12-03: 몹 이름에 든 흔한 낱말이 공개 파일에서 걸렸다."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = pathlib.Path(tmp)
+        fake_wow(root)
+        names = privacy_check.collect_names(root, extra_words=[], allow=set())
+        for name in ("Mirela", "Dara", "Eli"):
+            assert name in names, (name, sorted(names))
+        for mob in ("죽음의 허수아비", "죽음의", "허수아비"):
+            assert mob not in names, (mob, sorted(names))
 
 
 def test_allow_list_removes_names():

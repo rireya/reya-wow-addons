@@ -10,7 +10,8 @@
     - LootCountDB: members의 키, owner, who, by, winner, playerName 값, 사람 표(members, players, trades,
       claims, winner) 안의 name, key 값
     - TankAlertDB: 기록 글의 |cff……이름|r
-    - DeathLogDB: 죽을 때 근처에 있던 적의 이름과 성, 죽음 기록의 sourceName
+    - DeathLogDB: 죽을 때 근처에 있던 적의 이름과 성, 죽음 기록의 sourceName(GUID가 플레이어나 펫이거나 없을 때.
+      몹 이름은 사람 이름이 아니고, 흔한 낱말이 공개 파일에서 걸린다)
   - .local/private-words.txt (한 줄에 하나, # 뒤는 주석)
 빼는 이름:
   - tools/privacy_allow.txt: 공개해도 되는 지어낸 이름
@@ -90,6 +91,10 @@ def _walk_tank(db, names):
             names.update(COLORED.findall(entry["text"]))
 
 
+# 죽음 기록의 때린 사람 가운데 사람이 이름을 짓는 것(플레이어, 사냥꾼 펫). GUID를 모르면 사람으로 본다.
+PERSON_GUIDS = ("Player-", "Pet-")
+
+
 def _walk_deaths(db, names):
     """DeathLogDB: 죽을 때 근처에 있던 적(이름과 성)과 죽음 기록의 때린 사람(sourceName)."""
     deaths = db.get("deaths") if isinstance(db, dict) else None
@@ -101,8 +106,12 @@ def _walk_deaths(db, names):
                 surname = enemy.get("surname")
                 names |= _with_parts(enemy["name"] + (" " + surname if isinstance(surname, str) and surname else ""))
         for hit in (death.get("hits") or {}).values():
-            if isinstance(hit, dict) and isinstance(hit.get("sourceName"), str):
-                names |= _with_parts(hit["sourceName"])
+            if not (isinstance(hit, dict) and isinstance(hit.get("sourceName"), str)):
+                continue
+            guid = hit.get("sourceGUID")
+            if isinstance(guid, str) and not guid.startswith(PERSON_GUIDS):
+                continue  # 몹, 탈것, 물체(2026-12-03: 몹 이름의 "죽음의"가 걸렸다)
+            names |= _with_parts(hit["sourceName"])
 
 
 def collect_names(wow_root, extra_words=(), allow=()):
