@@ -4,15 +4,14 @@
 --   2) 죽으면 직전 60초 안에 본 적과, 게임 피해 미터의 죽음 기록(C_DamageMeter의 Deaths → C_DeathRecap)에서
 --      마지막 공격 몇 개를 함께 저장한다.
 -- 2026-11-29 처음 만들 때는 이 값들이 포에버에서 읽히는지 몰라서 DeathLogDB.reads에 센다(/죽음 확인).
+-- 0.2.0(2026-11-30)부터 채팅 줄 대신 창(Window.lua)으로 보여 준다. 이 파일은 기록을 맡고, 창은 ns로 부른다.
 -- 모의 시험: tests/DeathLog/test_death_log.py (함수 이름과 갈래가 같다).
-local ADDON_NAME = ...
+local ADDON_NAME, ns = ...
 
 local SCAN_SECONDS = 0.5
 -- 메모리에 두는 적 기록과, 죽을 때 저장하는 범위(죽기 직전 이만큼 안에 본 적)
 local KEEP_SECONDS, WINDOW_SECONDS = 120, 60
 local MAX_ENEMIES, MAX_DEATHS, MAX_HITS = 10, 100, 5
--- 채팅 둘째 줄에 이름을 쓰는 적 수(나머지는 "외 N명")와 /죽음 목록 수
-local CHAT_NAMES, LIST_COUNT = 3, 5
 -- 죽음 기록은 죽은 뒤 조금 있다가 생기고, 전투가 끝난 뒤에도 잠깐 숨김 값으로 온다(EllesmereUI 피해 미터 메모:
 -- 전투 제한이 풀리는 것이 전투 끝보다 늦다). 그래서 죽은 뒤 이 시각(초)마다 다시 본다.
 local RECAP_TRIES = { 0.5, 1.5, 3, 6, 12 }
@@ -31,95 +30,120 @@ local SESSION_KINDS = { "Current", "Overall" }
 local EN = {
     PREFIX = "|cffcc3333[Death Log]|r ",
     TITLE = "Death Log",
-    LAST_HIT = "last hit: %s",
-    LAST_HIT_UNKNOWN = "last hit: unknown",
+    -- 창 (Window.lua)
+    COUNT = "%d/%d",
+    LIST_EMPTY = "No deaths recorded yet.",
+    HITS_HEAD = "Last hits",
+    COL_AMOUNT = "Amount",
+    COL_AGO = "Before",
+    AGO = "%.1fs",
+    AGO_LONG = "%ds",
+    READING = "Reading the death recap…",
+    HITS_NONE = "No death recap (%s)",
     MELEE = "Melee",
     HEAL = "Heal",
     UNKNOWN_SPELL = "Unknown attack",
     OVERKILL = "overkill %s",
-    NEAR = "Nearby enemies: %s",
+    ENEMIES_HEAD = "Nearby enemies: %d",
     NO_ENEMY = "No enemy players seen nearby",
-    MORE = "+%d more",
-    ON_ME = "targeting you",
-    LIST_EMPTY = "No deaths recorded yet.",
-    LIST_HEAD = "Recent deaths (details: /deathlog <number>)",
-    LIST_ENEMIES = "%d enemies",
-    LIST_ON_ME = "%s targeting you",
-    LIST_NO_ENEMY = "no enemies seen",
-    DETAIL_HEAD = "%d. %s %s (%s, level %s)",
-    DETAIL_ENEMIES = "  Nearby enemies (%d):",
+    KILLER = "killer",
+    ON_ME = "on you",
+    SEEN_AGO = "%ds ago",
+    TIP_LEVEL = "level %s",
     DETAIL_SEEN = "seen %ds before",
     DETAIL_ON_ME = "targeting you %ds before",
     DETAIL_TARGETED = "you targeted them",
-    DETAIL_HITS = "  Last hits:",
-    DETAIL_NO_HITS = "  Last hits: no death recap (%s)",
+    TIP_KILLER = "Same as the attacker in the death recap",
+    TIP_PICK = { "Pick another death", "Click for the list of recent deaths.",
+        "Scroll on the window to step through them." },
+    KEEPS = "Keeps your last %d deaths.",
+    MENU_TITLE = "Recent deaths",
+    CLOSE = { "Close", "Esc closes it too." },
+    LIST_ENEMIES = "%d enemies",
+    LIST_ON_ME = "%s on you",
+    LIST_NO_ENEMY = "no enemies seen",
+    -- 채팅 (명령어와 /deathlog check)
     NO_SUCH = "There is no death #%d (recorded: %d).",
     CHECK_HEAD = "What was read (DeathLogDB.reads):",
     CHECK_DEATHS = "Deaths %d · death recap found %d, not found %d · damage meter: %s",
     CHECK_UNITS = "Player check read %d, hidden %d · attackable check read %d, hidden %d",
     CHECK_NAMES = "Enemy names read %d, hidden %d · guild read %d, hidden %d · targeting you read %d, hidden %d",
+    CHECK_GUID = "Enemy GUID read %d, hidden %d",
     CHECK_WHY = "Why a recap was not kept: %s",
     CHECK_FIELDS = "Recap fields: %s",
     CHECK_SOURCE = "Attacker name field: %s",
+    CHECK_ERRORS = "Errors by place: %s",
     CHECK_ERROR = "First error: %s",
+    NO_WINDOW = "Could not open the window. See the error lines in /deathlog check or BugSack.",
     NONE_YET = "none yet",
     YES = "yes",
     NO = "no",
     UNKNOWN = "unknown",
     HELP = "/deathlog · /deathlog <number> · /deathlog check",
+    -- 설정
     ABOUT = "Remembers nearby enemy players and the last hits when you die.\n"
-        .. "Shows two lines in your chat when enemy players were around.",
-    NOTIFY = "Chat notice when you die",
-    NOTIFY_NOTE = "Two lines in your own chat, only when enemy players were nearby.",
+        .. "Opens a window when players were involved.",
+    NOTIFY = "Open the window when you die",
+    NOTIFY_NOTE = "Only when enemy players were nearby or a player killed you.",
     COMMANDS_HEADING = "Commands",
     COMMAND_LIST = "/deathlog\n/deathlog <number>\n/deathlog check",
-    COMMAND_HELP = "Recent deaths\nOne death in detail\nWhat could be read",
+    COMMAND_HELP = "Open or close the window\nShow that death in the window\nWhat could be read (in chat)",
 }
 local KO = {
-    -- PREFIX와 TITLE은 두 언어 모두 EN 값을 쓴다.
-    LAST_HIT = "마지막 공격: %s",
-    LAST_HIT_UNKNOWN = "마지막 공격: 알 수 없음",
+    -- PREFIX, TITLE, COUNT는 두 언어 모두 EN 값을 쓴다.
+    LIST_EMPTY = "아직 기록한 죽음이 없습니다.",
+    HITS_HEAD = "마지막 공격",
+    COL_AMOUNT = "피해",
+    COL_AGO = "죽기 전",
+    AGO = "%.1f초",
+    AGO_LONG = "%d초",
+    READING = "죽음 기록을 읽는 중…",
+    HITS_NONE = "죽음 기록을 못 읽었습니다 (%s)",
     MELEE = "근접 공격",
     HEAL = "치유",
     UNKNOWN_SPELL = "알 수 없는 공격",
     OVERKILL = "넘침 %s",
-    NEAR = "근처 적: %s",
+    ENEMIES_HEAD = "근처 적 %d명",
     NO_ENEMY = "근처에서 본 적 플레이어 없음",
-    MORE = "외 %d명",
+    KILLER = "죽임",
     ON_ME = "나를 노림",
-    LIST_EMPTY = "아직 기록한 죽음이 없습니다.",
-    LIST_HEAD = "최근 죽음 (자세히: /죽음 번호)",
-    LIST_ENEMIES = "적 %d명",
-    LIST_ON_ME = "%s 나를 노림",
-    LIST_NO_ENEMY = "근처 적 없음",
-    DETAIL_HEAD = "%d. %s %s (%s, 레벨 %s)",
-    DETAIL_ENEMIES = "  근처 적 %d명:",
+    SEEN_AGO = "%d초 전",
+    TIP_LEVEL = "레벨 %s",
     DETAIL_SEEN = "%d초 전에 봄",
     DETAIL_ON_ME = "%d초 전에 나를 노림",
     DETAIL_TARGETED = "내가 대상으로 잡음",
-    DETAIL_HITS = "  마지막 공격:",
-    DETAIL_NO_HITS = "  마지막 공격: 죽음 기록 없음 (%s)",
+    TIP_KILLER = "죽음 기록의 때린 사람과 같음",
+    TIP_PICK = { "다른 죽음 고르기", "누르면 최근 죽음 목록이 뜹니다.", "창 위에서 휠을 굴리면 앞뒤로 넘깁니다." },
+    KEEPS = "죽음은 최근 %d번까지 남습니다.",
+    MENU_TITLE = "최근 죽음",
+    CLOSE = { "닫기", "Esc로도 닫힙니다." },
+    LIST_ENEMIES = "적 %d명",
+    LIST_ON_ME = "%s 나를 노림",
+    LIST_NO_ENEMY = "근처 적 없음",
     NO_SUCH = "%d번째 기록이 없습니다 (기록 %d개).",
     CHECK_HEAD = "읽힌 것 (DeathLogDB.reads):",
     CHECK_DEATHS = "죽음 %d번 · 죽음 기록 찾음 %d번, 못 찾음 %d번 · 피해 미터: %s",
     CHECK_UNITS = "플레이어 판별 읽음 %d, 숨김 %d · 공격 가능 판별 읽음 %d, 숨김 %d",
     CHECK_NAMES = "적 이름 읽음 %d, 숨김 %d · 길드 읽음 %d, 숨김 %d · 나를 노림 읽음 %d, 숨김 %d",
+    CHECK_GUID = "적 GUID 읽음 %d, 숨김 %d",
     CHECK_WHY = "죽음 기록을 못 붙인 까닭: %s",
     CHECK_FIELDS = "죽음 기록의 칸: %s",
     CHECK_SOURCE = "때린 사람 이름 칸: %s",
+    CHECK_ERRORS = "오류 난 곳: %s",
     CHECK_ERROR = "처음 난 오류: %s",
+    NO_WINDOW = "창을 열지 못했습니다. /죽음 확인의 오류 줄이나 BugSack을 봐 주세요.",
     NONE_YET = "아직 없음",
     YES = "있음",
     NO = "없음",
     UNKNOWN = "모름",
     HELP = "/죽음 · /죽음 번호 · /죽음 확인",
     ABOUT = "죽었을 때 근처에 있던 적 플레이어와 마지막에 맞은 공격을 기록합니다.\n"
-        .. "근처에 적 플레이어가 있었으면 내 채팅창에 두 줄로 알립니다.",
-    NOTIFY = "죽으면 채팅으로 알림",
-    NOTIFY_NOTE = "근처에 적 플레이어가 있었을 때만, 내 채팅창에 두 줄로 알립니다.",
+        .. "플레이어와 얽힌 죽음이면 창으로 보여 줍니다.",
+    NOTIFY = "죽으면 창 띄우기",
+    NOTIFY_NOTE = "근처에 적 플레이어가 있었거나 플레이어에게 죽었을 때만 뜹니다.",
     COMMANDS_HEADING = "명령어",
     COMMAND_LIST = "/죽음\n/죽음 번호\n/죽음 확인",
-    COMMAND_HELP = "최근 죽음 보기\n그 기록 자세히 보기\n무엇이 읽혔는지 보기",
+    COMMAND_HELP = "창 열기와 닫기\n그 기록을 창에서 보기\n무엇이 읽혔는지 채팅에 보기",
 }
 local L = setmetatable(GetLocale() == "koKR" and KO or {}, { __index = EN })
 
@@ -132,10 +156,22 @@ local function Say(message)
     print(L.PREFIX .. message)
 end
 
+-- 접속이나 /reload로 재시도 타이머가 사라진 죽음(recap이 없음)은 다시 읽을 수 없어서 lost로 둔다.
+-- 그러지 않으면 창에 "읽는 중…"이 남는다. 불러올 때는 읽는 중인 죽음이 있을 수 없다.
+local function ForgetPending(deaths)
+    for _, death in ipairs(deaths) do
+        if death.recap == nil then
+            death.recap = "lost"
+        end
+    end
+end
+
 local function InitDB()
     DeathLogDB = DeathLogDB or {}
     DeathLogDB.deaths = DeathLogDB.deaths or {}
     DeathLogDB.reads = DeathLogDB.reads or {}
+    ForgetPending(DeathLogDB.deaths)
+    -- notify: 죽으면 창 띄우기(0.1.0에서는 채팅 알림이었다. 같은 키를 쓴다)
     if DeathLogDB.notify == nil then
         DeathLogDB.notify = true
     end
@@ -205,7 +241,7 @@ local function FullName(e)
 end
 
 -- 적 플레이어(공격할 수 있는 플레이어) 하나를 적는다. how: "plate", "target", "mouseover", "focus"
--- 직업, 종족, 레벨, 길드는 아직 모르면 볼 때마다 다시 읽는다(길드는 늦게 채워질 수 있다).
+-- 직업, 종족, 레벨, 길드, GUID는 아직 모르면 볼 때마다 다시 읽는다(길드는 늦게 채워질 수 있다).
 local function NoteUnit(unit, how)
     if not UnitExists(unit) then
         return
@@ -241,6 +277,8 @@ local function NoteUnit(unit, how)
     e.race = e.race or PlainWord(UnitRace(unit), "enemyRace")
     e.level = e.level or Plain(UnitLevel(unit), "enemyLevel")
     e.guild = e.guild or PlainWord(GetGuildInfo(unit), "enemyGuild")
+    -- 창에서 죽음 기록의 때린 사람(sourceGUID)과 맞춰 보려고 남긴다.
+    e.guid = e.guid or PlainWord(UnitGUID(unit), "enemyGUID")
     e.last, e.seen = now, e.seen + 1
     if how == "target" then
         e.targeted = true
@@ -331,7 +369,7 @@ local function SnapshotEnemies(now)
             local onMe = e.targeting and now - e.targeting <= WINDOW_SECONDS and math.floor(now - e.targeting) or nil
             table.insert(list, {
                 name = e.name, surname = e.surname, class = e.class, classFile = e.classFile, race = e.race,
-                level = e.level, guild = e.guild, ago = math.floor(now - e.last), onMeAgo = onMe,
+                level = e.level, guild = e.guild, guid = e.guid, ago = math.floor(now - e.last), onMeAgo = onMe,
                 targeted = e.targeted or nil, seen = e.seen,
             })
         end
@@ -356,39 +394,6 @@ local function ClassColored(e, text)
     return color and color:WrapTextInColorCode(text) or text
 end
 
--- "Arden Vale(도적 60 <길드>)": 이름은 직업 색
-local function EnemyName(e)
-    local parts = {}
-    if e.class then
-        table.insert(parts, e.class)
-    end
-    table.insert(parts, LevelText(e.level))
-    if e.guild then
-        table.insert(parts, "<" .. e.guild .. ">")
-    end
-    return ClassColored(e, FullName(e)) .. "(" .. table.concat(parts, " ") .. ")"
-end
-
-local function EnemyLabel(e)
-    return EnemyName(e) .. (e.onMeAgo and (" " .. L.ON_ME) or "")
-end
-
--- 채팅 둘째 줄: 이름은 CHAT_NAMES명까지, 나머지는 "외 N명"
-local function NearLine(list)
-    if #list == 0 then
-        return L.NO_ENEMY
-    end
-    local names = {}
-    for index = 1, math.min(#list, CHAT_NAMES) do
-        names[index] = EnemyLabel(list[index])
-    end
-    local text = table.concat(names, " · ")
-    if #list > CHAT_NAMES then
-        text = text .. " " .. L.MORE:format(#list - CHAT_NAMES)
-    end
-    return L.NEAR:format(text)
-end
-
 -- 죽음 기록에는 치유도 들어 온다(EllesmereUI: SPELL_HEAL, SPELL_PERIODIC_HEAL).
 local function IsHeal(hit)
     return hit.isHeal == true or (type(hit.event) == "string" and hit.event:find("_HEAL", 1, true) ~= nil)
@@ -404,8 +409,8 @@ local function KillingHit(death)
     return nil
 end
 
--- 공격 하나: "사악한 일격 1,234". 기술 이름이 없으면 기술 번호로 찾고, 그래도 없으면 근접 공격이거나 알 수 없음
-local function HitText(hit, withOverkill)
+-- 공격 이름: 기술 이름이 없으면 기술 번호로 찾고, 그래도 없으면 근접 공격(SWING), 이름 없는 치유, 알 수 없음
+local function HitName(hit)
     local name = Word(hit.spellName)
     if not name and type(hit.spellId) == "number" and hit.spellId > 0 and C_Spell and C_Spell.GetSpellName then
         name = Word(C_Spell.GetSpellName(hit.spellId))
@@ -413,14 +418,10 @@ local function HitText(hit, withOverkill)
     if not name and type(hit.event) == "string" and hit.event:find("SWING", 1, true) then
         name = L.MELEE
     end
-    local text = name or L.UNKNOWN_SPELL
-    if type(hit.amount) == "number" then
-        text = text .. " " .. Commas(hit.amount)
+    if not name and IsHeal(hit) then
+        name = L.HEAL
     end
-    if withOverkill and type(hit.overkill) == "number" and hit.overkill > 0 then
-        text = text .. " (" .. L.OVERKILL:format(Commas(hit.overkill)) .. ")"
-    end
-    return text
+    return name or L.UNKNOWN_SPELL
 end
 
 local function Place(death)
@@ -431,31 +432,27 @@ local function Place(death)
     return zone
 end
 
--- 채팅 첫째 줄: "[Death Log] 엘윈 숲 · 골드샤이어 · 마지막 공격: 사악한 일격 1,234 (Arden Vale)"
-local function FirstLine(death)
-    local hit = KillingHit(death)
-    local last = L.LAST_HIT_UNKNOWN
-    if hit then
-        local killer = Word(hit.sourceName)
-        last = L.LAST_HIT:format(HitText(hit) .. (killer and (" (" .. killer .. ")") or ""))
-    end
-    return L.PREFIX .. Place(death) .. " · " .. last
-end
-
--- 몹이나 낙사로 죽은 것은 알리지 않는다: 근처에 적 플레이어가 있었거나 마지막 공격이 플레이어일 때만.
-local function ShouldAnnounce(death)
-    if #death.enemies > 0 then
+-- 플레이어와 얽힌 죽음인지: 근처에 적 플레이어가 있었거나, 마지막 일격을 한 쪽이 플레이어나 사냥꾼 펫
+-- (GUID가 Player-, Pet-). 몹이나 낙사로 죽은 것은 창을 띄우지 않고 기록만 한다.
+local function IsPlayerDeath(death)
+    if #(death.enemies or {}) > 0 then
         return true
     end
     local hit = KillingHit(death)
     local guid = hit and Word(hit.sourceGUID)
-    return guid ~= nil and guid:find("^Player") ~= nil
+    return guid ~= nil and (guid:find("^Player") ~= nil or guid:find("^Pet") ~= nil)
 end
 
-local function Announce(death)
-    if DeathLogDB.notify and ShouldAnnounce(death) then
-        print(FirstLine(death))
-        print(NearLine(death.enemies))
+-- 창에 알린다(Window.lua). 창 쪽 오류가 기록을 건드리지 않게 보호 안에서 부른다.
+local function Saved(death)
+    if ns.OnDeathSaved then
+        ns.OnDeathSaved(death)
+    end
+end
+
+local function Done(death)
+    if ns.OnRecapDone then
+        ns.OnRecapDone(death)
     end
 end
 
@@ -569,7 +566,7 @@ local function ReadRecap(death, clock, try)
             death.hits = hits
             death.recap = Usable(hits) and "ok" or "secret"
             CountRead("recap", "ok")
-            Announce(death)
+            Guarded("window", Done, death)
             return
         end
         why = not hits and reason or not Usable(hits) and "secret" or "stale"
@@ -583,14 +580,14 @@ local function ReadRecap(death, clock, try)
     death.recap = why
     CountRead("recap", nil)
     CountRead("recapWhy." .. tostring(why), true)
-    Announce(death)
+    Guarded("window", Done, death)
 end
 
--- 죽음 기록 읽기가 오류로 끝나도 채팅 알림은 낸다.
+-- 죽음 기록 읽기가 오류로 끝나도 창에는 알린다.
 function RecapStep(death, clock, try)
     if not Guarded("recap", ReadRecap, death, clock, try) then
         death.recap = "error"
-        Guarded("announce", Announce, death)
+        Guarded("window", Done, death)
     end
 end
 
@@ -631,74 +628,10 @@ local function OnDeath()
             death.enemies = SnapshotEnemies(now)
         end)
     end
+    Guarded("window", Saved, death)
     C_Timer.After(RECAP_TRIES[1], function()
         RecapStep(death, now, 1)
     end)
-end
-
-local function EnemySummary(death)
-    if #death.enemies == 0 then
-        return L.LIST_NO_ENEMY
-    end
-    local text = L.LIST_ENEMIES:format(#death.enemies)
-    local first = death.enemies[1]
-    if first.onMeAgo then
-        text = text .. ", " .. L.LIST_ON_ME:format(ClassColored(first, FullName(first)))
-    end
-    return text
-end
-
-local function ListDeaths()
-    local deaths = DeathLogDB.deaths
-    if #deaths == 0 then
-        Say(L.LIST_EMPTY)
-        return
-    end
-    Say(L.LIST_HEAD)
-    for index = 1, math.min(#deaths, LIST_COUNT) do
-        local death = deaths[index]
-        local hit = KillingHit(death)
-        print(("%d. %s %s · %s · %s"):format(index, date("%m/%d %H:%M", death.at), Place(death),
-            hit and HitText(hit) or L.UNKNOWN_SPELL, EnemySummary(death)))
-    end
-end
-
-local function ShowDeath(index)
-    local deaths = DeathLogDB.deaths
-    local death = deaths[index]
-    if not death then
-        Say(L.NO_SUCH:format(index, #deaths))
-        return
-    end
-    Say(L.DETAIL_HEAD:format(index, date("%m/%d %H:%M", death.at), Place(death), death.who or "?",
-        tostring(death.level or "?")))
-    if #death.enemies > 0 then
-        print(L.DETAIL_ENEMIES:format(#death.enemies))
-        for _, e in ipairs(death.enemies) do
-            local parts = { "  - " .. EnemyName(e) }
-            if e.race then
-                table.insert(parts, e.race)
-            end
-            table.insert(parts, L.DETAIL_SEEN:format(e.ago or 0))
-            if e.onMeAgo then
-                table.insert(parts, L.DETAIL_ON_ME:format(e.onMeAgo))
-            end
-            if e.targeted then
-                table.insert(parts, L.DETAIL_TARGETED)
-            end
-            print(table.concat(parts, " · "))
-        end
-    end
-    if death.hits and #death.hits > 0 then
-        print(L.DETAIL_HITS)
-        for _, hit in ipairs(death.hits) do
-            local who = Word(hit.sourceName)
-            local mark = IsHeal(hit) and (L.HEAL .. " ") or ""
-            print("  - " .. mark .. HitText(hit, true) .. (who and (" · " .. who) or ""))
-        end
-    else
-        print(L.DETAIL_NO_HITS:format(tostring(death.recap or "?")))
-    end
 end
 
 -- 죽음 기록의 칸 가운데 때린 사람 이름일 만한 것(source, caster, attacker가 들어간 이름)
@@ -714,18 +647,19 @@ local function SourceFields(fields)
     return names
 end
 
--- 못 붙인 까닭별 횟수: "same 1, secret 2"
-local function WhyCounts()
+-- reads의 "<곳>.<kind>.<이름>.plain" 횟수를 이름별로 더한다. kind "recapWhy"면 못 붙인 까닭별("same 1, secret 2"),
+-- "error"면 오류 난 곳별("window 3"). 이름 순.
+local function CountsBy(reads, kind)
     local counts = {}
-    for key, count in pairs(DeathLogDB.reads) do
-        local why = key:match("%.recapWhy%.(.+)%.plain$")
-        if why then
-            counts[why] = (counts[why] or 0) + count
+    for key, count in pairs(reads) do
+        local name = key:match("%." .. kind .. "%.(.+)%.plain$")
+        if name then
+            counts[name] = (counts[name] or 0) + count
         end
     end
     local parts = {}
-    for why, count in pairs(counts) do
-        table.insert(parts, why .. " " .. count)
+    for name, count in pairs(counts) do
+        table.insert(parts, name .. " " .. count)
     end
     table.sort(parts)
     return parts
@@ -741,7 +675,8 @@ local function ShowCheck()
     print(L.CHECK_NAMES:format(ReadCount("enemyName", "plain"), ReadCount("enemyName", "secret"),
         ReadCount("enemyGuild", "plain"), ReadCount("enemyGuild", "secret"),
         ReadCount("targetsMe", "plain"), ReadCount("targetsMe", "secret")))
-    local why = WhyCounts()
+    print(L.CHECK_GUID:format(ReadCount("enemyGUID", "plain"), ReadCount("enemyGUID", "secret")))
+    local why = CountsBy(DeathLogDB.reads, "recapWhy")
     if #why > 0 then
         print(L.CHECK_WHY:format(table.concat(why, ", ")))
     end
@@ -753,29 +688,57 @@ local function ShowCheck()
     print(L.CHECK_FIELDS:format(#all > 0 and table.concat(all, ", ") or L.NONE_YET))
     local sources = SourceFields(fields)
     print(L.CHECK_SOURCE:format(#sources > 0 and table.concat(sources, ", ") or (#all > 0 and L.NO or L.NONE_YET)))
+    -- 처음 난 오류만 글로 남으므로, 그 뒤 다른 곳의 오류는 곳별 횟수로 보인다.
+    local errors = CountsBy(DeathLogDB.reads, "error")
+    if #errors > 0 then
+        print(L.CHECK_ERRORS:format(table.concat(errors, ", ")))
+    end
     if DeathLogDB.lastError then
         print(L.CHECK_ERROR:format(DeathLogDB.lastError))
     end
 end
+
+-- Window.lua가 쓰는 것(L은 Window.lua가 읽힐 때 바로 쓴다)
+ns.L = L
+ns.Word = Word
+ns.FullName = FullName
+ns.LevelText = LevelText
+ns.ClassColored = ClassColored
+ns.IsHeal = IsHeal
+ns.KillingHit = KillingHit
+ns.HitName = HitName
+ns.Commas = Commas
+ns.Place = Place
+ns.IsPlayerDeath = IsPlayerDeath
+ns.Guarded = Guarded
+ns.Say = Say
+ns.MAX_DEATHS = MAX_DEATHS
 
 SLASH_DEATHLOG1 = "/죽음"
 SLASH_DEATHLOG2 = "/deathlog"
 SlashCmdList.DEATHLOG = function(message)
     local command = strtrim(message or ""):lower()
     local number = tonumber(command)
-    if command == "" then
-        ListDeaths()
-    elseif command == "check" or command == "확인" then
+    -- Window.lua를 읽지 못했으면(문법 오류 등) 창 함수가 없다. 명령어 글이 채팅창에 남지 않게 알린다.
+    local hasWindow = ns.ToggleWindow ~= nil and ns.ShowDeathAt ~= nil
+    if command == "check" or command == "확인" then
         ShowCheck()
+    elseif not hasWindow and (command == "" or number) then
+        Say(L.NO_WINDOW)
+    elseif command == "" then
+        ns.ToggleWindow()
     elseif number then
-        ShowDeath(math.floor(number))
+        local index = math.floor(number)
+        if not ns.ShowDeathAt(index) then
+            Say(L.NO_SUCH:format(index, #DeathLogDB.deaths))
+        end
     else
         Say(L.HELP)
     end
 end
 
 -------------------------------------------------------------------------------
--- 설정 > 애드온 > Death Log: 채팅 알림 켜기/끄기와 명령어 목록
+-- 설정 > 애드온 > Death Log: 죽으면 창 띄우기 켜기/끄기와 명령어 목록
 -------------------------------------------------------------------------------
 local function CreateSettingsPage()
     if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then

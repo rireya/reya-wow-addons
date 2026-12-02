@@ -5,7 +5,7 @@ description: Release one addon from addons/ — bump its TOC version, add a CHAN
 
 # 애드온 내보내기: `/release <애드온>`
 
-애드온 폴더 이름(LootCount, TankAlert, ChatLevel, RetailSync)을 받는다. 없으면 어느 애드온인지 묻는다.
+애드온 폴더 이름(LootCount, TankAlert, ChatLevel, RetailSync, DeathLog)을 받는다. 없으면 어느 애드온인지 묻는다.
 
 1. **바뀐 것 보기**: `git log --oneline -- addons/<애드온>`과 `git diff`로 지난 버전 뒤에 바뀐 것을 모은다. `addons/<애드온>/CHANGELOG.md`의 맨 위 항목이 지난 버전이다.
 2. **버전 정하기**: 아래 기준으로 제안하고 사용자에게 확인한다.

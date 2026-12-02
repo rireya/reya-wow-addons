@@ -26,10 +26,11 @@
 | 버프 | 숨김일 수 있다. 정의의 격노는 전투 중에 못 읽는다 (확인) |
 | `PLAYER_SWING(duration, swingType)`, `C_SwingTimer`, `PLAYER_SWING_RANGE_UPDATE` | 포에버 전용 평타 신호 (코드: EllesmereUI) |
 | `UI_ERROR_MESSAGE`(오류 종류, 글), `GetGameMessageInfo` | 읽힘 (코드: EllesmereUI가 종류 이름을 모두 읽는다). 방향 오류를 읽는지는 **모름**: TankAlert 대상 방향 경보가 세고 있다 |
-| 내장 피해 미터 `C_DamageMeter`와 죽음 기록 `C_DeathRecap.GetRecapEvents` | 있다 (코드: EllesmereUI 피해 미터의 포에버 전용 처리) |
+| 내장 피해 미터 `C_DamageMeter`와 죽음 기록 `C_DeathRecap.GetRecapEvents` | 있다 (코드: EllesmereUI 피해 미터의 포에버 전용 처리). 필드에서 내 죽음 기록을 읽었다 (확인: Death Log, 죽음 3번) |
 | ↳ 피해 미터의 죽음 항목 | 내 항목의 `isLocalPlayer`는 숨김이 아니다. 전투 중에는 이름, sourceGUID, deathTimeSeconds가 숨김이다 |
-| ↳ 죽음 기록의 칸 | EllesmereUI는 spellName, spellId, amount, overkill, event, currentHP, timestamp를 쓴다. 때린 사람 이름 칸이 있는지는 **모름**: Death Log가 세고 있다 |
-| 적 플레이어의 이름, 길드, 그 사람이 나를 대상으로 잡았는지 | 바깥 필드에서는 **모름**: Death Log가 세고 있다. 인스턴스 PvP에서는 숨김 (코드: EllesmereUI) |
+| ↳ 죽음 기록의 칸 | 필드에서는 모두 숨김 없이 읽힌다: sourceName, sourceGUID, destName, destGUID, event, amount, overkill, currentHP, timestamp, critical 등. 몹의 근접 공격(SWING_DAMAGE)에는 spellName, spellId 칸이 없다 (확인: Death Log 저장 파일, 죽음 3번). 인스턴스 PvP에서는 **모름** |
+| ↳ 죽음 기록의 `timestamp` | `time()`과 같은 시계다. 초 단위이고 소수점 아래는 밀리초다 (확인: Death Log 저장 파일). EllesmereUI는 가장 새 줄과의 차이를 `-%.1fs`로 보인다 (코드) |
+| 적 플레이어의 이름, GUID, 길드, 그 사람이 나를 대상으로 잡았는지 | 바깥 필드에서는 읽힌다. 이름과 나를 노림은 15,630번, GUID는 364번 읽었고 숨김은 0이다. 길드는 비어 있을 때가 많다 (확인: Death Log 읽은 횟수, 2026-12). 인스턴스 PvP에서는 숨김 (코드: EllesmereUI) |
 | `UnitPosition` | 인스턴스 안에서는 숨겨진다 (코드: ForeverDungeonRoutes) |
 | 몹(NPC) 위치 | 읽을 수 없다. 앞뒤 판단이 안 된다 |
 
@@ -55,6 +56,11 @@
 
 - 이벤트는 `TRADE_SHOW`, `TRADE_ACCEPT_UPDATE`, `TRADE_CLOSED`(두 번 온다), `UI_INFO_MESSAGE`의 ERR_TRADE_COMPLETE(닫힘 뒤에 온다), `UI_ERROR_MESSAGE`의 가방이 가득 참 오류다. (코드 + Loot Ledger 시험)
 - 실제 거래에서 거래 기록이 남는지는 **모름**.
+
+## 창과 메뉴
+
+- `MenuUtil.CreateContextMenu`의 메뉴는 `rootDescription:SetScrollMode(높이)`로 스크롤된다. (코드: BugSack, DBM-GUI, EllesmereUIBags, ForeverCore)
+- FontString은 숨김 값도 그대로 보여 준다(`SetText`, `SetFormattedText`). 다만 Lua에서 이어 붙이거나, 견주거나, 저장할 수는 없다. (코드: EllesmereUI 죽음 기록 툴팁이 숨김 기술 이름을 그렇게 보인다)
 
 ## 지도와 그 밖
 

@@ -1,30 +1,42 @@
 """Death Log 모의: addons/DeathLog/DeathLog.lua의 같은 이름 함수를 같은 갈래로 흉내 낸다.
-적 고르기와 순서(SnapshotEnemies), 이름표 글(EnemyName, EnemyLabel, NearLine), 마지막 공격(KillingHit, HitText,
-FirstLine), 알릴지(ShouldAnnounce), 죽음 기록 고르기(PickRecapID), 쓸 만한지(Usable), 지난번 기록인지(IsFresh).
+적 고르기와 순서(SnapshotEnemies), 마지막 공격(KillingHit, HitName), 플레이어 죽음인지(IsPlayerDeath),
+죽음 기록 고르기(PickRecapID), 쓸 만한지(Usable), 지난번 기록인지(IsFresh).
 흉내 내지 않는 것: 직업 색 칠하기(ClassColored), 기술 번호로 이름 찾기(C_Spell.GetSpellName). 이름은 모두 지어낸 것이다.
-2026-11-29 코드 검토 뒤 고침: 빈 기술 이름, 치유 줄 건너뛰기, 레벨 ??, 같은 번호면 다음 세션, 시계 세 가지."""
+2026-11-29 코드 검토 뒤 고침: 빈 기술 이름, 치유 줄 건너뛰기, 레벨 ??, 같은 번호면 다음 세션, 시계 세 가지.
+2026-11-30 창(0.2.0): 채팅 줄 흉내를 빼고 HitName, IsPlayerDeath, 적 GUID를 더했다. 창 흉내는 test_window.py."""
 import math
 import pathlib
+import re
 import sys
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "tools"))
 import testkit  # noqa: E402
 
-WINDOW_SECONDS, MAX_ENEMIES, CHAT_NAMES = 60, 10, 3
+WINDOW_SECONDS, MAX_ENEMIES = 60, 10
 FRESH_SECONDS, RECENT_SECONDS, EPOCH_SECONDS = 30, 3600, 1000000000
 SECRET = object()
-L = {  # DeathLog.lua의 KO 글과 같아야 한다
-    "PREFIX": "|cffcc3333[Death Log]|r ",
-    "LAST_HIT": "마지막 공격: %s",
-    "LAST_HIT_UNKNOWN": "마지막 공격: 알 수 없음",
+L = {  # DeathLog.lua의 KO 글과 같아야 한다(test_window.py도 이 표를 쓴다)
     "MELEE": "근접 공격",
+    "HEAL": "치유",
     "UNKNOWN_SPELL": "알 수 없는 공격",
     "OVERKILL": "넘침 %s",
-    "NEAR": "근처 적: %s",
     "NO_ENEMY": "근처에서 본 적 플레이어 없음",
-    "MORE": "외 %d명",
     "ON_ME": "나를 노림",
+    "KILLER": "죽임",
+    "SEEN_AGO": "%d초 전",
+    "AGO": "%.1f초",
+    "AGO_LONG": "%d초",
+    "READING": "죽음 기록을 읽는 중…",
+    "HITS_NONE": "죽음 기록을 못 읽었습니다 (%s)",
+    "TIP_LEVEL": "레벨 %s",
+    "DETAIL_SEEN": "%d초 전에 봄",
+    "DETAIL_ON_ME": "%d초 전에 나를 노림",
+    "DETAIL_TARGETED": "내가 대상으로 잡음",
+    "TIP_KILLER": "죽음 기록의 때린 사람과 같음",
+    "LIST_ENEMIES": "적 %d명",
+    "LIST_ON_ME": "%s 나를 노림",
+    "LIST_NO_ENEMY": "근처 적 없음",
 }
 
 
@@ -53,7 +65,7 @@ def snapshot_enemies(enemies, now):
             "name": e["name"], "surname": e.get("surname"), "class": e.get("class"), "level": e.get("level"),
             "guild": e.get("guild"), "ago": math.floor(now - e["last"]),
             "onMeAgo": math.floor(now - on_me) if on_me is not None and now - on_me <= WINDOW_SECONDS else None,
-            "targeted": e.get("targeted"), "full": full_name(e),
+            "targeted": e.get("targeted"), "guid": e.get("guid"), "full": full_name(e),
         })
     out.sort(key=lambda e: (e["onMeAgo"] is None, e["onMeAgo"] or 0, e["ago"], e["full"]))
     return out[:MAX_ENEMIES]
@@ -61,26 +73,6 @@ def snapshot_enemies(enemies, now):
 
 def level_text(level):
     return "??" if not isinstance(level, (int, float)) or level <= 0 else str(level)
-
-
-def enemy_name(e):
-    parts = ([e["class"]] if e.get("class") else []) + [level_text(e.get("level"))]
-    if e.get("guild"):
-        parts.append("<" + e["guild"] + ">")
-    return full_name(e) + "(" + " ".join(parts) + ")"
-
-
-def enemy_label(e):
-    return enemy_name(e) + (" " + L["ON_ME"] if e.get("onMeAgo") is not None else "")
-
-
-def near_line(enemies):
-    if not enemies:
-        return L["NO_ENEMY"]
-    text = " · ".join(enemy_label(e) for e in enemies[:CHAT_NAMES])
-    if len(enemies) > CHAT_NAMES:
-        text += " " + L["MORE"] % (len(enemies) - CHAT_NAMES)
-    return L["NEAR"] % text
 
 
 def is_heal(hit):
@@ -91,16 +83,40 @@ def killing_hit(death):
     return next((hit for hit in death.get("hits") or [] if not is_heal(hit)), None)
 
 
-def hit_text(hit, with_overkill=False):
+def hit_name(hit):
+    """HitName: 기술 이름. 없으면 근접 공격(SWING), 이름 없는 치유는 치유, 그래도 없으면 알 수 없음"""
     name = word(hit.get("spellName"))
     if not name and isinstance(hit.get("event"), str) and "SWING" in hit["event"]:
         name = L["MELEE"]
-    text = name or L["UNKNOWN_SPELL"]
-    if isinstance(hit.get("amount"), (int, float)):
-        text += " " + commas(hit["amount"])
-    if with_overkill and isinstance(hit.get("overkill"), (int, float)) and hit["overkill"] > 0:
-        text += " (" + L["OVERKILL"] % commas(hit["overkill"]) + ")"
-    return text
+    if not name and is_heal(hit):
+        name = L["HEAL"]
+    return name or L["UNKNOWN_SPELL"]
+
+
+def is_player_death(death):
+    """IsPlayerDeath: 근처에 적 플레이어가 있었거나, 마지막 일격(치유가 아닌 첫 줄)의 GUID가 Player나 Pet(사냥꾼 펫)"""
+    if death.get("enemies"):
+        return True
+    hit = killing_hit(death)
+    guid = word(hit.get("sourceGUID")) if hit else None
+    return guid is not None and guid.startswith(("Player", "Pet"))
+
+
+def forget_pending(deaths):
+    """ForgetPending: 불러올 때 recap이 없는 죽음(재시도 타이머가 사라짐)은 lost"""
+    for death in deaths:
+        if death.get("recap") is None:
+            death["recap"] = "lost"
+
+
+def counts_by(reads, kind):
+    """CountsBy: reads의 "<곳>.<kind>.<이름>.plain" 횟수를 이름별로 더해 "이름 횟수"로, 이름 순"""
+    counts = {}
+    for key, count in reads.items():
+        found = re.search(r"\." + re.escape(kind) + r"\.(.+)\.plain$", key)
+        if found:
+            counts[found.group(1)] = counts.get(found.group(1), 0) + count
+    return sorted(f"{name} {count}" for name, count in counts.items())
 
 
 def place(death):
@@ -108,36 +124,16 @@ def place(death):
     return zone + (" · " + death["subzone"] if death.get("subzone") and death["subzone"] != zone else "")
 
 
-def first_line(death):
-    hit = killing_hit(death)
-    last = L["LAST_HIT_UNKNOWN"]
-    if hit:
-        killer = word(hit.get("sourceName"))
-        last = L["LAST_HIT"] % (hit_text(hit) + (" (" + killer + ")" if killer else ""))
-    return L["PREFIX"] + place(death) + " · " + last
-
-
-def should_announce(death):
-    if death.get("enemies"):
-        return True
-    hit = killing_hit(death)
-    guid = word(hit.get("sourceGUID")) if hit else None
-    return guid is not None and guid.startswith("Player")
-
-
 def pick_recap_id(sessions, last):
     """sessions: [Current의 combatSources, Overall의 combatSources]. 지난번(last)과 같으면 다음 세션을 본다."""
-    saw_same = False
     for sources in sessions:
         best = None
         for src in sources or []:
             rid = src.get("deathRecapID")
             if src.get("isLocalPlayer") and rid is not SECRET and isinstance(rid, (int, float)) and rid > 0:
                 best = rid if best is None or rid > best else best
-        if best is not None:
-            if best != last:
-                return best
-            saw_same = True
+        if best is not None and best != last:
+            return best
     return None
 
 
@@ -186,45 +182,48 @@ def test_at_most_ten():
     assert len(picked) == 10 and picked[0]["name"] == "P00", picked
 
 
-def test_labels():
-    assert enemy_label({"name": "Arden", "surname": "Vale", "class": "도적", "level": 60, "guild": "새벽빛",
-                        "onMeAgo": 2}) == "Arden Vale(도적 60 <새벽빛>) 나를 노림"
-    assert enemy_label({"name": "Jiho", "class": "전사", "level": -1, "onMeAgo": None}) == "Jiho(전사 ??)"
-    assert enemy_label({"name": "Jiho"}) == "Jiho(??)", "레벨을 못 읽어도 ??"
+def test_snapshot_keeps_guid():
+    picked = snapshot_enemies({"a": enemy("Arden", 99, guid="Player-92-0AAA"), "b": enemy("Bram", 98)}, 100)
+    assert picked[0]["guid"] == "Player-92-0AAA" and picked[1]["guid"] is None, picked
 
 
-def test_near_line_caps_names():
-    enemies = [{"name": n, "level": 60, "onMeAgo": None} for n in ("Arden", "Bram", "Cato", "Dara", "Eli")]
-    assert near_line(enemies) == "근처 적: Arden(60) · Bram(60) · Cato(60) 외 2명", near_line(enemies)
-    assert near_line([]) == "근처에서 본 적 플레이어 없음"
+def test_level_text():
+    assert level_text(60) == "60"
+    assert level_text(-1) == "??" and level_text(None) == "??", "레벨을 못 읽거나 해골이면 ??"
 
 
-def test_hit_texts():
-    assert hit_text({"spellName": "사악한 일격", "amount": 1234}) == "사악한 일격 1,234"
-    assert hit_text({"event": "SWING_DAMAGE", "amount": 87}) == "근접 공격 87"
-    assert hit_text({"event": "SWING_DAMAGE", "spellName": "", "amount": 87}) == "근접 공격 87", "빈 기술 이름"
-    assert hit_text({"amount": SECRET}) == "알 수 없는 공격"
-    assert hit_text({"spellName": "기습", "amount": 512, "overkill": 200}, True) == "기습 512 (넘침 200)"
+def test_hit_names():
+    assert hit_name({"spellName": "사악한 일격", "amount": 1234}) == "사악한 일격"
+    assert hit_name({"event": "SWING_DAMAGE", "amount": 87}) == "근접 공격"
+    assert hit_name({"event": "SWING_DAMAGE", "spellName": ""}) == "근접 공격", "빈 기술 이름"
+    assert hit_name({"event": "SPELL_PERIODIC_HEAL", "spellName": ""}) == "치유", "이름 없는 치유"
+    assert hit_name({"amount": SECRET}) == "알 수 없는 공격"
 
 
-def test_first_line_skips_heals():
-    death = {"zone": "엘윈 숲", "subzone": "골드샤이어",
-             "hits": [{"event": "SPELL_HEAL", "spellName": "빛의 섬광", "amount": 300, "sourceName": "Bram"},
-                      {"spellName": "사악한 일격", "amount": 1234, "sourceName": "Arden Vale"}]}
-    assert first_line(death) == "|cffcc3333[Death Log]|r 엘윈 숲 · 골드샤이어 · 마지막 공격: 사악한 일격 1,234 (Arden Vale)"
-    assert first_line({"zone": "엘윈 숲", "subzone": "엘윈 숲"}) == "|cffcc3333[Death Log]|r 엘윈 숲 · 마지막 공격: 알 수 없음"
-    assert first_line({"hits": [{"spellName": "기습", "amount": 5, "sourceName": ""}]}) == \
-        "|cffcc3333[Death Log]|r  · 마지막 공격: 기습 5", "빈 때린 사람 이름은 빼고, 지역이 없으면 빈 글"
-
-
-def test_should_announce():
-    assert should_announce({"enemies": [{"name": "Arden"}]})
-    assert should_announce({"enemies": [], "hits": [{"sourceGUID": "Player-92-0ABC"}]})
-    assert not should_announce({"enemies": [], "hits": [{"sourceGUID": "Creature-0-1-2-3-299-0001"}]})
-    assert not should_announce({"enemies": []})
+def test_is_player_death():
+    assert is_player_death({"enemies": [{"name": "Arden"}]})
+    assert is_player_death({"enemies": [], "hits": [{"sourceGUID": "Player-92-0ABC"}]})
+    assert not is_player_death({"enemies": [], "hits": [{"sourceGUID": "Creature-0-1-2-3-299-0001"}]})
+    assert not is_player_death({"enemies": []})
     healed_then_mob = {"enemies": [], "hits": [{"event": "SPELL_PERIODIC_HEAL", "sourceGUID": "Player-92-0DEF"},
                                                {"event": "SWING_DAMAGE", "sourceGUID": "Creature-0-1-2-3-4-5"}]}
-    assert not should_announce(healed_then_mob), "파티원 치유 때문에 몹 죽음을 알리면 안 된다"
+    assert not is_player_death(healed_then_mob), "파티원 치유 때문에 몹 죽음을 플레이어 죽음으로 보면 안 된다"
+    assert is_player_death({"enemies": [], "hits": [{"sourceGUID": "Pet-0-4372-0-12-0001"}]}), "사냥꾼 펫의 막타"
+
+
+def test_forget_pending():
+    """접속이나 /reload로 재시도 타이머가 사라진 죽음(recap이 없음)은 다시 읽을 수 없어서 lost로 둔다."""
+    deaths = [{"at": 3}, {"at": 2, "recap": "ok"}, {"at": 1, "recap": "secret"}]
+    forget_pending(deaths)
+    assert [d.get("recap") for d in deaths] == ["lost", "ok", "secret"], deaths
+
+
+def test_counts_by():
+    reads = {"world.recapWhy.same.plain": 1, "instance.recapWhy.same.plain": 2, "world.recapWhy.secret.plain": 1,
+             "world.error.window.plain": 2, "world.error.recap.secret": 5, "world.enemyName.plain": 9}
+    assert counts_by(reads, "recapWhy") == ["same 3", "secret 1"]
+    assert counts_by(reads, "error") == ["window 2"], "plain으로 센 것만"
+    assert counts_by({}, "error") == []
 
 
 def test_pick_recap_id():
