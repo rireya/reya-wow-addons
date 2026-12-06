@@ -10,13 +10,15 @@ MODE_NAME = {"need": "저득 우선", "nogain": "무득자만", "high": "높은 
 def count_label(c):
     return "무득" if c == 0 else f"{c}득"
 
-def rank(rolls, mode, tie_out=True):
+def rank(rolls, mode, tie_out=True, only=None):
+    """only: [새 판]이 받는 사람(재주사위는 동수자만, 2026-12-06). None이면 누구나."""
     lst = []
     for r in rolls:
         r = dict(r)
         r["badRange"] = r.get("range", (1, 100)) != (1, 100)
         r["hasLoot"] = mode == "nogain" and r.get("count", 0) > 0
-        r["eligible"] = r.get("member", True) and not r["badRange"] and not r["hasLoot"]
+        r["notTied"] = only is not None and r["key"] not in only
+        r["eligible"] = r.get("member", True) and not r["badRange"] and not r["hasLoot"] and not r["notTied"]
         r["tiedOut"] = False
         lst.append(r)
     def key(r):
@@ -123,6 +125,15 @@ check("no item linked: the rule alone", announce([R("만두", 42), R("바람", 7
 forty = [R(f"p{i}", (i * 37) % 100 + 1, i % 3, i) for i in range(1, 41)]
 lines = announce(forty, "need")
 check(f"40 players: announce stays at {len(lines)} lines", len(lines) <= 1 + TOP_LINES + 1, True)
+
+# 재주사위는 동수자만(2026-12-06): [새 판]이 동점자만 받으면 다른 사람 굴림은 "동수자 아님"으로 빠진다.
+only = {"만두", "바람"}
+lst, winner, tied, out_ = rank([R("만두", 40, 0, 1), R("바람", 70, 0, 2), R("구름", 95, 0, 3)], "high", only=only)
+check("rematch: only the tied players count", (winner["key"], [r["key"] for r in lst if r["notTied"]]), ("바람", ["구름"]))
+lst, winner, tied, out_ = rank([R("구름", 95, 0, 1)], "high", only=only)
+check("rematch: nobody from the tie rolled yet", winner, None)
+lst, winner, tied, out_ = rank([R("구름", 95, 0, 1)], "high")
+check("no rematch limit: anyone", winner["key"], "구름")
 
 check("scroll: 4 rows -> no bar", thumb(4, 3), (0, None))
 check("scroll: 9 rows, top", thumb(9, 0), (0, (55, 0.0)))

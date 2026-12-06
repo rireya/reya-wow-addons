@@ -20,16 +20,18 @@ local EN = {
     ML_TITLE = "Master loot",
     ML_CALL = "Roll",
     ML_CALL_TIP = { "Call a roll", "Posts the item to party or raid chat to ask for /roll", "and starts a round for it in the roll window.",
-        "Right-click: call for off spec." },
+        "Right-click: call for off spec or everyone." },
     ML_CALL_MAIN = "[Roll] %s: main spec only (%s)",
+    ML_CALL_MAIN_BOE = "[Roll] %s: main spec, equip now only (%s)",
     ML_CALL_OFF = "[Roll] %s: off spec (%s)",
+    ML_CALL_ALL = "[Roll] %s: everyone (%s)",
     ML_CALL_NOCOUNT = "not counted",
     ML_GIVE = "Give",
     ML_GIVE_TIP = { "Give", "Gives this item to the player you pick.", "The roll winner and the reserver come first." },
     ML_GIVE_TITLE = "Give to",
     ML_CALL_LINE = "[Roll] Please /roll for %s",
     ML_CALL_NEED = "[Roll] %s: /roll only if you need it",
-    ML_CALL_ANY = "[Roll] %s: everyone may /roll",
+    ML_CALL_ANY = "[Roll] %s: anyone may /roll",   -- "everyone"은 전원 판 말이라 쓰지 않는다(Rolls.lua ALL_WORDS)
     ML_CALL_RECIPE = "[Roll] %s: /roll only if you can learn it now",
     ML_INFO_RESERVED = "Reserved: %s",
     ML_INFO_WINNER = "Roll winner: %s (%d)",
@@ -56,9 +58,11 @@ local KO = {
     ML_TITLE = "전리품 나누기",
     ML_CALL = "주사위",
     ML_CALL_TIP = { "주사위 요청", "파티·공격대 채팅에 템을 올려 주사위를 부르고,", "주사위 창에서 이 템으로 판을 시작합니다.",
-        "오른쪽 클릭: 부특으로 부르기" },
+        "오른쪽 클릭: 부특·전원으로 부르기" },
     ML_CALL_MAIN = "[주사위] %s 주특만 굴려 주세요 (%s)",
+    ML_CALL_MAIN_BOE = "[주사위] %s 주특 즉시 착용자만 굴려 주세요 (%s)",
     ML_CALL_OFF = "[주사위] %s 부특 굴려 주세요 (%s)",
+    ML_CALL_ALL = "[주사위] %s 전원 굴려 주세요 (%s)",
     ML_CALL_NOCOUNT = "득 안 셈",
     ML_GIVE = "주기",
     ML_GIVE_TIP = { "주기", "고른 사람에게 이 템을 줍니다.", "주사위 승자와 선입자가 맨 위에 나옵니다." },
@@ -182,19 +186,27 @@ end
 -------------------------------------------------------------------------------
 -- 주사위 요청과 주기
 -------------------------------------------------------------------------------
--- 주사위 요청 글: 룰대로 누가 굴릴지 붙인다. 도안은 바로 배울 수 있는 사람, 착귀는 누구나(판 종류와 상관없다).
+-- 주사위 요청 글: 룰대로 누가 굴릴지 붙인다. 도안은 판 종류와 상관없이 바로 배울 수 있는 사람이다.
 -- 2026-12-03 공격대 지원: kind "off"(부특)면 "부특 굴려 주세요 (규칙[, 득 안 셈])". 공격대 기록의 주특은
 -- "주특만 굴려 주세요 (규칙)". 5인 기록의 주특은 예전처럼 획귀면 필요한 사람, 템 정보를 아직 못 불러왔으면
--- 그냥 "굴려 주세요". test면 테스트 기록을 본다(주사위 창 [부르기]). 모의: tests/LootCount/test_raid_rolls.py (call_line)
+-- 그냥 "굴려 주세요". 5인 기록의 착귀는 판 종류와 상관없이 누구나다.
+-- 2026-12-06 부른 대로 셈: kind "all"(전원)이면 "전원 굴려 주세요 (높은 수, 득 안 셈)". 공격대 기록은 착귀도
+-- 기록하고 종류대로 부른다(주특은 "주특 즉시 착용자만"). 글의 종류 말(주특·부특·전원)이 내 채팅 줄로 돌아오면
+-- Rolls.lua가 같은 판으로 알아본다. test면 테스트 기록을 본다(주사위 창 [부르기]).
+-- 모의: tests/LootCount/test_raid_rolls.py (call_line)
 local function CallLine(link, kind, test)
     local GetItemInfo = C_Item and C_Item.GetItemInfo or GetItemInfo
     local _, _, _, _, _, _, _, _, _, _, _, classID, _, bindType = GetItemInfo(link)
+    local raid = ns.IsRaidRecord(test)
     if classID == 9 then              -- 도안(Enum.ItemClass.Recipe)
         return L.ML_CALL_RECIPE:format(link)
-    elseif bindType == 2 then         -- 착용 시 귀속
+    elseif bindType == 2 and not raid then   -- 5인 기록의 착용 시 귀속
         return L.ML_CALL_ANY:format(link)
     end
     local db = ns.GetDB()
+    if kind == "all" then
+        return L.ML_CALL_ALL:format(link, L["ROLL_MODE_" .. ns.RollModeFor("all")] .. ", " .. L.ML_CALL_NOCOUNT)
+    end
     if kind == "off" then
         local note = L["ROLL_MODE_" .. ns.RollModeFor("off")]
         if db.offspecCounts ~= true then
@@ -202,8 +214,9 @@ local function CallLine(link, kind, test)
         end
         return L.ML_CALL_OFF:format(link, note)
     end
-    if ns.IsRaidRecord(test) then
-        return L.ML_CALL_MAIN:format(link, L["ROLL_MODE_" .. ns.RollModeFor("main")])
+    if raid then
+        local line = bindType == 2 and L.ML_CALL_MAIN_BOE or L.ML_CALL_MAIN
+        return line:format(link, L["ROLL_MODE_" .. ns.RollModeFor("main")])
     end
     if bindType == 1 then             -- 획득 시 귀속
         return L.ML_CALL_NEED:format(link)
@@ -211,8 +224,8 @@ local function CallLine(link, kind, test)
     return L.ML_CALL_LINE:format(link)
 end
 
--- kind: "main"(주특, 왼쪽 클릭) 또는 "off"(부특, 오른쪽 클릭). 시체에서 바로 준 템의 부특 표시는
--- 그 사람이 받은 줄이 기록될 때 LootCount.lua AddLoot가 지금 판을 보고 붙인다.
+-- kind: "main"(주특, 왼쪽 클릭), "off"(부특), "all"(전원). 부특과 전원은 오른쪽 클릭 메뉴에서 고른다.
+-- 시체에서 바로 준 템의 부른 판은 그 사람이 받은 줄이 기록될 때 LootCount.lua AddLoot가 지금 판을 보고 붙인다.
 local function CallRoll(item, kind)
     if InCombatLockdown() then
         ns.Say(L.ML_IN_COMBAT)
@@ -223,6 +236,23 @@ local function CallRoll(item, kind)
         ns.StartRollRound(item.link, kind)
     end
     RefreshWindow()
+end
+
+-- [주사위] 오른쪽 클릭(2026-12-06): 부특이나 전원으로 부르기. 글은 주사위 창 [부르기]의 것을 쓴다(Rolls.lua).
+local function OpenCallKindMenu(owner, item)
+    if not (MenuUtil and MenuUtil.CreateContextMenu) then
+        CallRoll(item, "off")
+        return
+    end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle(item.link)
+        root:CreateButton(L.ROLL_CALL_OFF, function()
+            CallRoll(item, "off")
+        end)
+        root:CreateButton(L.ROLL_CALL_ALL, function()
+            CallRoll(item, "all")
+        end)
+    end)
 end
 
 ns.CallLine = CallLine                -- Rolls.lua [부르기]도 같은 글을 쓴다
@@ -361,8 +391,13 @@ local function NewRow(index)
     row.give:SetPoint("RIGHT", row, "RIGHT", -4, 0)
     row.call = ns.NewButton(row, L.ML_CALL, 52, function(self, button)
         local data = self:GetParent().data
-        if data then
-            CallRoll(data, button == "RightButton" and "off" or "main")
+        if not data then
+            return
+        end
+        if button == "RightButton" then
+            OpenCallKindMenu(self, data)
+        else
+            CallRoll(data, "main")
         end
     end, L.ML_CALL_TIP)
     row.call:RegisterForClicks("LeftButtonUp", "RightButtonUp")
