@@ -205,24 +205,44 @@ end
 -- 본 창 우클릭 "다른 사람에게 옮기기"처럼 주인을 바꾸고, 내가 준 템에는 판 기록을 적는다(본 창 골팟 화면):
 -- item.sale = { at, who(산 사람), gold(그 거래에서 받은 골드), seq(거래 순번), first(그 거래의 첫 템), count(첫 템에만:
 -- 같이 판 수) }. 돌려받은 템은 판 기록을 지운다(다시 안 판 템). 옮긴 수를 돌려준다.
+-- 2026-12-03 공격대 지원(공장 보관, 코드 검토 뒤): 준 템은 보관인 기록을 먼저 옮긴다(나눌 템을 넘긴 것이다. 같은
+-- 템을 내가 이겨서 하나 갖고 있어도 그 기록은 남는다). 보관을 지우고 받은 사람의 선입과 맞춘다(LootCount.lua
+-- MatchClaim). 받은 템은 공격대 기록에서 나눌 템(wasHeld)이었으면 다시 보관한다(잘못 넘겨 돌려받은 템).
+-- 모의 시험: tests/LootCount/test_raid_count.py (move_items)
 local function MoveItems(session, entry, seq)
     local moved, sale = 0, nil
+    local db = ns.GetDB()
+    local rehold = session.kind == "raid" and not (db and db.holdAsLooter == false)
+    local function Pick(id, owner, preferHeld)
+        local first
+        for _, item in ipairs(session.items or {}) do
+            if id and item.id == id and item.owner == owner then
+                if not preferHeld or item.held then
+                    return item
+                end
+                first = first or item
+            end
+        end
+        return first
+    end
     local function Move(items, from, to, selling)
         for _, traded in ipairs(items or {}) do
-            local id = ItemID(traded.link)
-            for _, item in ipairs(session.items or {}) do
-                if id and item.id == id and item.owner == from then
-                    item.owner = to
-                    moved = moved + 1
-                    if selling then
-                        item.sale = { at = entry.at, who = to, gold = entry.got or 0, seq = seq,
-                            first = sale == nil or nil }
-                        sale = sale or item.sale
-                        sale.count = (sale.count or 0) + 1
-                    else
-                        item.sale = nil
+            local item = Pick(ItemID(traded.link), from, selling)
+            if item then
+                item.owner = to
+                moved = moved + 1
+                if selling then
+                    item.held = nil
+                    item.sale = { at = entry.at, who = to, gold = entry.got or 0, seq = seq,
+                        first = sale == nil or nil }
+                    sale = sale or item.sale
+                    sale.count = (sale.count or 0) + 1
+                    if ns.MatchClaim then
+                        ns.MatchClaim(session, item)
                     end
-                    break
+                else
+                    item.sale = nil
+                    item.held = (rehold and item.wasHeld) or nil
                 end
             end
         end

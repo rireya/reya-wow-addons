@@ -31,6 +31,18 @@ local NAMES_PER_LINE = 4              -- 툴팁 한 줄에 넣는 이름 수
 local HISTORY_KEEP_SECONDS = 1800     -- 전리품 기록 번호로 같은 판을 다시 찾는 시간
 local QUESTION_ICON = 134400          -- 템 아이콘을 모를 때 쓰는 물음표
 local DEFAULT_POSITION = { point = "TOP", relPoint = "TOP", x = 340, y = -160 }
+-- 저절로 닫기와 템마다 토스트(2026-12-06, 설계: docs/LootCount/plans/2026-12-06-loot-roll-autoclose-toast-design.md)
+-- 모의 시험: tests/LootCount/test_loot_roll_toast.py
+local AUTO_CLOSE_DEFAULT = 10         -- 묶음이 모두 끝난 뒤 저절로 뜬 창을 닫기까지(초). db.lootRollAutoClose, 0은 끄기
+local AUTO_CLOSE_CHOICES = { 0, 5, 10, 30 }
+local MOUSE_GRACE = 2                 -- 마우스를 창에서 뗀 뒤 더 기다리는 초
+local TOAST_RECENT = 30               -- 끝난 지 이만큼(초) 안의 판만 토스트로 띄운다(늦게 받은 지난 결과는 빼려고)
+local TOAST_SECONDS, TOAST_FADE, MAX_TOASTS = 8, 0.5, 5
+-- 템 이름 칸 180, 나머지(194)는 오른쪽 맞춤 결과 칸. 2026-12-06 잼: "Corvin Ashby (마력 추출 100)" 172/194,
+-- "[에테르 칼날]" 75/180. 처음 360폭(결과 138)에서는 "이름 성 (마력 추출 100)"이 넘쳤다.
+local TOAST_WIDTH, TOAST_HEIGHT, TOAST_GAP = 420, 28, 4
+local TOAST_ITEM_W = 180
+local TOAST_POSITION = { point = "TOP", relPoint = "TOP", x = 0, y = -200 }
 -- 줄 순서와 글자색. unknown: 채팅의 승자 줄처럼 무엇을 골랐는지 모르는 사람.
 local CHOICES = { "need", "transmog", "greed", "de", "pass", "wait", "unknown" }
 local CHOICE_ORDER = {}
@@ -150,12 +162,27 @@ local EN = {
     LR_TEST_API_NO = "Loot history: missing (reading chat lines only)",
     LR_TEST_NO_ITEM = "No item to test the loot roll window with.",
     LR_TEST_BOSS = "Test boss",
-    LR_POSITION_RESET = "Moved the loot roll window back to its first spot.",
+    LR_POSITION_RESET = "Moved the loot roll window and its result toasts back to their first spots.",
+    LR_TOAST_TIP_CLICK = "Click: show it in the loot roll window",
+    LR_TOAST_TIP_RIGHT = "Right-click: close  ·  Drag: move the toasts",
     HELP_LOOT_ROLLS = "Open the loot roll window",
     SETTINGS_LR_NAME = "Loot rolls",
     SETTINGS_LR_ABOUT = "Shows who picked Need, Greed or Pass in the game's\nloot roll window, and what each one rolled.\n"
         .. "Items that dropped together show in one window.",
     SETTINGS_LR_POPUP = "Show the window when a loot roll starts",
+    SETTINGS_LR_AUTOCLOSE = "Close the window after everyone has rolled",
+    SETTINGS_LR_AUTOCLOSE_OFF = "Off",
+    SETTINGS_LR_SECONDS = "%ds",
+    SETTINGS_LR_AUTOCLOSE_NOTE = "Only a window that opened by itself, once every item from that boss is decided.\n"
+        .. "It waits while the mouse is over it.",
+    SETTINGS_LR_TOAST = "Show a toast for each item when everyone has rolled",
+    SETTINGS_LR_TOAST_NOTE = "Who got which item and how (Need, Greed …), for 8 seconds.\n"
+        .. "Not shown in the gold-run view.",
+    SETTINGS_LR_GROW = "Toasts stack",
+    SETTINGS_LR_GROW_down = "Down",
+    SETTINGS_LR_GROW_up = "Up",
+    SETTINGS_LR_GROW_NOTE = "New toasts attach below or above the first one, which stays put.\n"
+        .. "Drag a toast to move the first spot.",
     SETTINGS_LR_NOTES = "Choices and rolls come from the game's loot history\n"
         .. "and from the loot roll lines in chat.\n"
         .. "You see as much as the game reports.\n"
@@ -229,12 +256,27 @@ local KO = {
     LR_TEST_API_NO = "전리품 기록: 없음 (채팅 줄로만 읽음)",
     LR_TEST_NO_ITEM = "전리품 주사위 창을 시험할 템이 없습니다.",
     LR_TEST_BOSS = "시험용 넴드",
-    LR_POSITION_RESET = "전리품 주사위 창을 처음 자리로 옮겼습니다.",
+    LR_POSITION_RESET = "전리품 주사위 창과 결과 알림을 처음 자리로 옮겼습니다.",
+    LR_TOAST_TIP_CLICK = "클릭: 전리품 주사위 창에서 보기",
+    LR_TOAST_TIP_RIGHT = "오른쪽 클릭: 닫기  ·  끌기: 알림 자리 옮기기",
     HELP_LOOT_ROLLS = "전리품 주사위 창 열기",
     SETTINGS_LR_NAME = "전리품 주사위",
     SETTINGS_LR_ABOUT = "게임의 주사위 창에서 누가 입찰·차비·포기를\n눌렀는지와 주사위 숫자를 보여 줍니다.\n"
         .. "한 넴드에서 함께 나온 템은 한 화면에 같이 보입니다.",
     SETTINGS_LR_POPUP = "전리품 주사위가 시작되면 창 보이기",
+    SETTINGS_LR_AUTOCLOSE = "모두 굴린 뒤 창 닫기",
+    SETTINGS_LR_AUTOCLOSE_OFF = "끄기",
+    SETTINGS_LR_SECONDS = "%d초",
+    SETTINGS_LR_AUTOCLOSE_NOTE = "저절로 뜬 창만, 한 보스의 템이 모두 끝나면 닫습니다.\n"
+        .. "마우스를 올려 두면 기다립니다.",
+    SETTINGS_LR_TOAST = "모두 굴리면 템마다 결과 알림 보이기",
+    SETTINGS_LR_TOAST_NOTE = "누가 어떤 템을 무엇(입찰·차비 등)으로 얻었는지 8초 동안 보입니다.\n"
+        .. "골팟 화면에서는 띄우지 않습니다.",
+    SETTINGS_LR_GROW = "토스트가 늘어나는 방향",
+    SETTINGS_LR_GROW_down = "아래로",
+    SETTINGS_LR_GROW_up = "위로",
+    SETTINGS_LR_GROW_NOTE = "첫 토스트는 그 자리에 있고, 새 토스트가 이 방향으로 이어 붙습니다.\n"
+        .. "토스트를 끌면 첫 자리를 옮깁니다.",
     SETTINGS_LR_NOTES = "선택과 숫자는 게임의 전리품 기록과\n"
         .. "채팅의 주사위 줄에서 읽습니다. 게임이 알려 준 만큼만 보입니다.\n"
         .. "본 창에서 템 아이콘에 마우스를 올리면\n"
@@ -264,6 +306,13 @@ local ui = {}
 local missingBoss = {}                -- 전리품 기록에 이름을 물어봤지만 없던 넴드 번호(접속마다 한 번만 묻는다)
 local RefreshWindow = function() end
 local ShowWindow = function() end
+local ShowToast = function() end
+local autoShown = false               -- 판이 시작돼 창이 저절로 떴는지(그런 창만 저절로 닫는다)
+local closeAt                         -- 저절로 닫을 시각(GetTime)
+local toasted = setmetatable({}, { __mode = "k" })   -- 토스트를 띄웠거나 띄우지 않기로 한 판(메모리에만)
+local toasts = {}                     -- 보이는 토스트 { frame, list, drop, untilAt }, 오래된 것부터
+local toastPool = {}
+local toastAnchor
 
 -------------------------------------------------------------------------------
 -- 판 읽기 도우미
@@ -358,6 +407,67 @@ local function ResultText(drop)
         return L.LR_RESULT_TIE
     end
     return L.LR_RESULT_NONE
+end
+
+-- 묶음의 판이 모두 끝났는지: 승자, 모두 포기, 또는 결과를 받지 못한 판(Stale). 모의: batch_finished
+local function BatchFinished(batch)
+    if not batch or #batch == 0 then
+        return false
+    end
+    for _, drop in ipairs(batch) do
+        if not (drop.done or Stale(drop)) then
+            return false
+        end
+    end
+    return true
+end
+
+-- 저절로 닫기: 창이 보이는 동안 1초마다 부른다. 저절로 뜬 창이고 묶음이 모두 끝났으면 delay초 뒤에 닫는다.
+-- 마우스를 올려 둔 동안은 기다리고, 뗀 뒤 MOUSE_GRACE초를 더 기다린다. 닫을 때 true. 모의: auto_close_step
+local function AutoCloseStep(finished, now, mouseOver, delay)
+    if not autoShown or delay <= 0 or not finished then
+        closeAt = nil
+        return false
+    end
+    if not closeAt then
+        closeAt = now + delay
+        return false
+    end
+    if mouseOver then
+        closeAt = math.max(closeAt, now + MOUSE_GRACE)
+        return false
+    end
+    if now >= closeAt then
+        closeAt = nil
+        return true
+    end
+    return false
+end
+
+-- 토스트를 띄울 판: 설정이 켜져 있고, 골팟 화면이 아니고(창 팝업과 같다), 실제로 굴려서 끝난 판이며,
+-- 끝난 지 TOAST_RECENT초 안이다. 한 판에 한 번은 Changed가 toasted로 맞춘다. 모의: should_toast
+local function ShouldToast(drop)
+    local db = ns.GetDB()
+    local session = db.session
+    return db.lootRollToast ~= false and not (session and session.mode == "gold") and drop.done == true
+        and Rolled(drop) and time() - (drop.doneAt or 0) <= TOAST_RECENT
+end
+
+-- 토스트 오른쪽 글: "이름 (입찰 87)"(이름은 직업 색, 고른 것은 창과 같은 색). 고른 것과 숫자를 모르면 이름만,
+-- 모두 포기면 "모두 포기", 결과가 없으면 nil. 모의: toast_result
+local function ToastResult(drop)
+    local winner = WinnerOf(drop)
+    if winner then
+        local who = ns.ColoredName({ name = winner.name, class = winner.class }, winner.key)
+        local detail = PlayerDetail(winner, drop)
+        if detail ~= "" then
+            return who .. " (" .. Colored(winner.choice, detail) .. ")"
+        end
+        return who
+    elseif drop.allPassed then
+        return Colored("pass", L.LR_RESULT_ALL_PASSED)
+    end
+    return nil
 end
 
 -- 승자 먼저, 그다음 고른 것 순서(입찰, 형상변환, 차비, 마력 추출, 포기, 고민 중), 같으면 높은 수.
@@ -536,6 +646,13 @@ local function Changed(list, drop)
     -- 끝난 판은 본 창의 입찰·차비 칸에도 들어가므로 본 창도 다시 그린다.
     if drop.done then
         ns.Refresh()
+        -- 템마다 토스트(2026-12-06): 결과가 처음 나온 판에 한 번만 본다(전리품 기록과 채팅 줄 두 길 모두 여기를 지난다).
+        if not toasted[drop] then
+            toasted[drop] = true
+            if ShouldToast(drop) then
+                ShowToast(list, drop)
+            end
+        end
     end
     if not drop.seen and Rolled(drop) then
         drop.seen = true
@@ -544,6 +661,7 @@ local function Changed(list, drop)
         local session = ns.GetDB().session
         local gold = session and session.mode == "gold"
         if ns.GetDB().lootRollPopup ~= false and not gold then
+            autoShown = true          -- 저절로 뜬 창: 묶음이 모두 끝나면 저절로 닫는다(AutoCloseStep)
             ShowWindow()
             return
         end
@@ -611,6 +729,7 @@ local function ReadDropInfo(list, hid, info, test)
     drop.tied = ns.Plain(info.isTied) == true or nil
     if created and drop.done then
         drop.seen = true              -- 처음 본 판이 이미 끝나 있으면(늦게 받은 기록) 창은 띄우지 않는다
+        toasted[drop] = true          -- 토스트도 띄우지 않는다(접속·/reload 뒤 지난 판이 한꺼번에 올 수 있다)
     end
     Changed(list, drop)
     return drop, drop.done and not wasDone
@@ -966,6 +1085,7 @@ local function OpenDropMenu(owner)
                 return pos == index
             end, function()
                 viewDrop = batch[#batch]
+                autoShown = false             -- 다른 묶음을 골라 보는 중: 저절로 닫지 않는다
                 RefreshWindow()
                 return MenuResponse and MenuResponse.Close
             end)
@@ -1315,17 +1435,24 @@ local function CreateWindow()
         { L.LR_ANNOUNCE, L.LR_ANNOUNCE_TIP, L.LR_ANNOUNCE_TIP2, L.LR_ANNOUNCE_TIP3 })
     ui.announce:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -8, 8)
 
-    -- 굴리는 중 표시와 "결과를 받지 못함"을 맞추려고 보이는 동안 1초마다 다시 그린다.
+    -- 굴리는 중 표시와 "결과를 받지 못함"을 맞추려고 보이는 동안 1초마다 다시 그린다. 그때 저절로 닫을지도 본다.
     local elapsed = 0
-    frame:SetScript("OnUpdate", function(_, delta)
+    frame:SetScript("OnUpdate", function(self, delta)
         elapsed = elapsed + delta
         if elapsed >= 1 then
             elapsed = 0
             RefreshWindow()
+            local delay = ns.GetDB().lootRollAutoClose or AUTO_CLOSE_DEFAULT
+            if AutoCloseStep(BatchFinished((CurrentBatch())), GetTime(), self:IsMouseOver(), delay) then
+                self:Hide()
+            end
         end
     end)
     frame:SetScript("OnShow", function()
         RefreshWindow()
+    end)
+    frame:SetScript("OnHide", function()
+        autoShown, closeAt = false, nil
     end)
     if ns.DockRegister then
         ns.DockRegister("lootRolls", frame, 3, PlaceFrame, false, L.LR_TITLE)   -- 본 창 오른쪽에 붙는다(Dock.lua)
@@ -1431,9 +1558,167 @@ ShowWindow = function()
     RefreshWindow()
 end
 
+-- 사용자가 연 창(명령어, 본 창 메뉴, 설정): 저절로 닫지 않는다.
 local function OpenNewest()
     SetView(NewestList())
+    autoShown = false
     ShowWindow()
+end
+
+-------------------------------------------------------------------------------
+-- 템마다 토스트(2026-12-06): 판 하나의 결과가 나오면 "[템]  이름 (입찰 87)"을 한 장 띄운다. 첫 자리에 가장
+-- 오래된 장, 새 장은 설정한 방향(db.lootToastGrow: 아래로·위로)으로 이어 붙는다(사용자 요청: 여러 템이 연달아
+-- 나올 때 늘어나는 방향을 고르게). MAX_TOASTS장까지, 각 장은 TOAST_SECONDS초 뒤 흐려지며 사라진다(올려 두면
+-- 멈춤). 누르면 창에서 그 판을 보여 주고, 오른쪽 클릭하면 닫히고, 끌면 첫 자리를 옮긴다.
+-- 모의: visible_toasts, toast_offset, toast_alpha
+-------------------------------------------------------------------------------
+local function PlaceToastAnchor()
+    local position = ns.GetDB().lootToastPosition or TOAST_POSITION
+    toastAnchor:ClearAllPoints()
+    toastAnchor:SetPoint(position.point, UIParent, position.relPoint, position.x, position.y)
+end
+
+local function SaveToastAnchor()
+    local left, top = toastAnchor:GetLeft(), toastAnchor:GetTop()
+    if not (left and top) then
+        return
+    end
+    ns.GetDB().lootToastPosition = { point = "TOPLEFT", relPoint = "BOTTOMLEFT", x = left, y = top }
+    PlaceToastAnchor()
+    toastAnchor:SetUserPlaced(false)
+end
+
+-- 놓는 차례 index(1부터, 가장 오래된 장이 1)인 장이 첫 자리에서 떨어진 높이: 위로면 +, 아래로면 -.
+local function ToastOffset(index, grow)
+    local step = (index - 1) * (TOAST_HEIGHT + TOAST_GAP)
+    return grow == "up" and step or -step
+end
+
+-- toasts는 오래된 것부터: 첫 자리에 가장 오래된 장, 새 장은 고른 방향으로. 오래된 장이 사라지면 당겨진다.
+local function LayoutToasts()
+    local grow = ns.GetDB().lootToastGrow
+    for index, toast in ipairs(toasts) do
+        toast.frame:ClearAllPoints()
+        toast.frame:SetPoint("TOP", toastAnchor, "TOP", 0, ToastOffset(index, grow))
+    end
+end
+
+local function RemoveToast(index)
+    local toast = table.remove(toasts, index)
+    toast.frame:Hide()
+    toast.frame.toast = nil
+    table.insert(toastPool, toast.frame)
+    LayoutToasts()
+end
+
+local function UpdateToasts()
+    local now = GetTime()
+    for index = #toasts, 1, -1 do
+        local toast = toasts[index]
+        if toast.frame:IsMouseOver() then
+            toast.untilAt = math.max(toast.untilAt, now + 1)
+        end
+        local left = toast.untilAt - now
+        if left <= 0 then
+            RemoveToast(index)
+        else
+            toast.frame:SetAlpha(left >= TOAST_FADE and 1 or left / TOAST_FADE)
+        end
+    end
+    if #toasts == 0 then
+        toastAnchor:SetScript("OnUpdate", nil)
+    end
+end
+
+local function NewToast()
+    local toast = CreateFrame("Button", nil, toastAnchor)
+    toast:SetSize(TOAST_WIDTH, TOAST_HEIGHT)
+    ns.Decorate(toast)
+    toast.icon = toast:CreateTexture(nil, "ARTWORK")
+    toast.icon:SetSize(20, 20)
+    toast.icon:SetPoint("LEFT", toast, "LEFT", 6, 0)
+    toast.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    toast.item = ns.NewText(toast, 12)
+    toast.item:SetPoint("LEFT", toast.icon, "RIGHT", 6, 0)
+    toast.item:SetWidth(TOAST_ITEM_W)
+    toast.result = ns.NewText(toast, 12)
+    toast.result:SetJustifyH("RIGHT")
+    toast.result:SetPoint("RIGHT", toast, "RIGHT", -8, 0)
+    toast.result:SetWidth(TOAST_WIDTH - 6 - 20 - 6 - TOAST_ITEM_W - 6 - 8)
+    toast:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    toast:RegisterForDrag("LeftButton")
+    toast:SetScript("OnDragStart", function()
+        toastAnchor:StartMoving()
+    end)
+    toast:SetScript("OnDragStop", function()
+        toastAnchor:StopMovingOrSizing()
+        SaveToastAnchor()
+    end)
+    toast:SetScript("OnClick", function(self, button)
+        local entry = self.toast
+        if not entry then
+            return
+        end
+        ns.HideTooltip()
+        if button == "RightButton" then
+            for index, value in ipairs(toasts) do
+                if value == entry then
+                    RemoveToast(index)
+                    break
+                end
+            end
+            return
+        end
+        SetView(entry.list, entry.drop)
+        autoShown = false             -- 토스트를 눌러 연 창은 사용자가 연 창이다
+        ShowWindow()
+    end)
+    toast:SetScript("OnEnter", function(self)
+        local entry = self.toast
+        local hyperlink = entry and entry.drop.link and entry.drop.link:match("|H(item:[^|]+)|h")
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        if hyperlink then
+            GameTooltip:SetHyperlink(hyperlink)
+        else
+            GameTooltip:SetText(L.LR_TITLE, 1, 0.82, 0)
+        end
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine(L.LR_TOAST_TIP_CLICK, 0.5, 0.8, 1)
+        GameTooltip:AddLine(L.LR_TOAST_TIP_RIGHT, 0.5, 0.8, 1)
+        GameTooltip:Show()
+    end)
+    toast:SetScript("OnLeave", ns.HideTooltip)
+    return toast
+end
+
+ShowToast = function(list, drop)
+    local result = ToastResult(drop)
+    if not result then
+        return
+    end
+    if not toastAnchor then
+        toastAnchor = CreateFrame("Frame", "LootCountRollToasts", UIParent)
+        toastAnchor:SetSize(TOAST_WIDTH, TOAST_HEIGHT)
+        toastAnchor:SetFrameStrata("HIGH")
+        toastAnchor:SetMovable(true)
+        toastAnchor:SetClampedToScreen(true)
+        PlaceToastAnchor()
+    end
+    while #toasts >= MAX_TOASTS do
+        RemoveToast(1)                -- 가장 오래된 장부터
+    end
+    local toast = table.remove(toastPool) or NewToast()
+    local _, _, _, _, icon = GetItemInfoInstant(drop.id)
+    toast.icon:SetTexture(icon or QUESTION_ICON)
+    toast.item:SetText(drop.link or ("item:" .. drop.id))
+    toast.result:SetText(result)
+    local entry = { frame = toast, list = list, drop = drop, untilAt = GetTime() + TOAST_SECONDS }
+    toast.toast = entry
+    toast:SetAlpha(1)
+    table.insert(toasts, entry)
+    LayoutToasts()
+    toast:Show()
+    toastAnchor:SetScript("OnUpdate", UpdateToasts)
 end
 
 -------------------------------------------------------------------------------
@@ -1614,6 +1899,7 @@ table.insert(ns.onTest, function(session, Pick)
         drop.boss = L.LR_TEST_BOSS
     end
     SetView(list, nil)
+    autoShown = false                 -- 테스트가 연 창은 저절로 닫지 않는다(끝난 판 3개는 토스트로 뜬다)
     ShowWindow()
     ns.Refresh()                      -- 본 창도 입찰·차비 칸으로 다시 그린다
 end)
@@ -1629,6 +1915,14 @@ table.insert(ns.onLoaded, function(db)
     if db.lootRollPopup == nil then
         db.lootRollPopup = true
     end
+    -- 2026-12-06: 모두 굴린 뒤 저절로 닫기(초, 0은 끄기)와 템마다 토스트
+    if db.lootRollAutoClose == nil then
+        db.lootRollAutoClose = AUTO_CLOSE_DEFAULT
+    end
+    if db.lootRollToast == nil then
+        db.lootRollToast = true
+    end
+    db.lootToastGrow = db.lootToastGrow or "down"     -- 토스트가 늘어나는 방향: "down" 또는 "up"
 end)
 
 -- 설정 > 애드온 > Loot Ledger > 전리품 주사위
@@ -1659,8 +1953,95 @@ table.insert(ns.onSettings, function(category)
     popupLabel:SetPoint("LEFT", popup, "RIGHT", 4, 0)
     popupLabel:SetText(L.SETTINGS_LR_POPUP)
 
+    -- 저절로 닫기(2026-12-06): 끄기, 5, 10, 30초. 라디오처럼 하나만 켠다.
+    local closeHeading = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    closeHeading:SetPoint("TOPLEFT", popup, "BOTTOMLEFT", 4, -14)
+    closeHeading:SetText(L.SETTINGS_LR_AUTOCLOSE)
+    local closeChecks, previous = {}, nil
+    for _, seconds in ipairs(AUTO_CLOSE_CHOICES) do
+        local check = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+        check:SetSize(26, 26)
+        check.seconds = seconds
+        check.label = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        check.label:SetPoint("LEFT", check, "RIGHT", 2, 0)
+        check.label:SetText(seconds == 0 and L.SETTINGS_LR_AUTOCLOSE_OFF or L.SETTINGS_LR_SECONDS:format(seconds))
+        if previous then
+            check:SetPoint("LEFT", previous.label, "RIGHT", 16, 0)
+        else
+            check:SetPoint("TOPLEFT", closeHeading, "BOTTOMLEFT", -4, -6)
+        end
+        check:SetScript("OnClick", function(self)
+            db.lootRollAutoClose = self.seconds
+            for _, other in ipairs(closeChecks) do
+                other:SetChecked(other.seconds == db.lootRollAutoClose)
+            end
+        end)
+        table.insert(closeChecks, check)
+        previous = check
+    end
+    local closeNote = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    closeNote:SetPoint("TOPLEFT", closeChecks[1], "BOTTOMLEFT", 4, -4)
+    closeNote:SetJustifyH("LEFT")
+    closeNote:SetSpacing(2)
+    closeNote:SetTextColor(0.7, 0.7, 0.7)
+    closeNote:SetText(L.SETTINGS_LR_AUTOCLOSE_NOTE)
+
+    -- 템마다 토스트(2026-12-06)
+    local toast = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+    toast:SetSize(26, 26)
+    toast:SetPoint("TOPLEFT", closeNote, "BOTTOMLEFT", -4, -12)
+    toast:SetScript("OnClick", function(self)
+        db.lootRollToast = self:GetChecked() and true or false
+    end)
+    local toastLabel = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    toastLabel:SetPoint("LEFT", toast, "RIGHT", 4, 0)
+    toastLabel:SetText(L.SETTINGS_LR_TOAST)
+    local toastNote = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    toastNote:SetPoint("TOPLEFT", toastLabel, "BOTTOMLEFT", 0, -4)
+    toastNote:SetJustifyH("LEFT")
+    toastNote:SetSpacing(2)
+    toastNote:SetTextColor(0.7, 0.7, 0.7)
+    toastNote:SetText(L.SETTINGS_LR_TOAST_NOTE)
+
+    -- 토스트가 늘어나는 방향(2026-12-06): 아래로(기본), 위로. 바꾸면 떠 있는 토스트도 바로 다시 놓는다.
+    local growHeading = page:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+    growHeading:SetPoint("TOPLEFT", toastNote, "BOTTOMLEFT", 0, -12)
+    growHeading:SetText(L.SETTINGS_LR_GROW)
+    local growChecks = {}
+    previous = nil
+    for _, grow in ipairs({ "down", "up" }) do
+        local check = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
+        check:SetSize(26, 26)
+        check.grow = grow
+        check.label = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+        check.label:SetPoint("LEFT", check, "RIGHT", 2, 0)
+        check.label:SetText(L["SETTINGS_LR_GROW_" .. grow])
+        if previous then
+            check:SetPoint("LEFT", previous.label, "RIGHT", 16, 0)
+        else
+            check:SetPoint("TOPLEFT", growHeading, "BOTTOMLEFT", -4, -6)
+        end
+        check:SetScript("OnClick", function(self)
+            db.lootToastGrow = self.grow
+            for _, other in ipairs(growChecks) do
+                other:SetChecked(other.grow == db.lootToastGrow)
+            end
+            if toastAnchor then
+                LayoutToasts()
+            end
+        end)
+        table.insert(growChecks, check)
+        previous = check
+    end
+    local growNote = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    growNote:SetPoint("TOPLEFT", growChecks[1], "BOTTOMLEFT", 4, -4)
+    growNote:SetJustifyH("LEFT")
+    growNote:SetSpacing(2)
+    growNote:SetTextColor(0.7, 0.7, 0.7)
+    growNote:SetText(L.SETTINGS_LR_GROW_NOTE)
+
     local notes = page:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-    notes:SetPoint("TOPLEFT", popup, "BOTTOMLEFT", 4, -12)
+    notes:SetPoint("TOPLEFT", growNote, "BOTTOMLEFT", -26, -14)    -- 방향 줄은 토스트 항목 밑이라 26 들여 썼다
     notes:SetJustifyH("LEFT")
     notes:SetSpacing(3)
     notes:SetTextColor(0.7, 0.7, 0.7)
@@ -1683,12 +2064,24 @@ table.insert(ns.onSettings, function(category)
         if ns.DockReset then
             ns.DockReset("lootRolls")        -- 처음 자리 = 본 창 오른쪽에 다시 붙이기
         end
+        db.lootToastPosition = nil           -- 토스트 쌓는 자리도 처음(화면 위 가운데)으로
+        if toastAnchor then
+            PlaceToastAnchor()
+        end
         ns.Say(L.LR_POSITION_RESET)
     end)
 
-    popup:SetChecked(db.lootRollPopup ~= false)
-    page:SetScript("OnShow", function()
+    local function Sync()
         popup:SetChecked(db.lootRollPopup ~= false)
-    end)
+        for _, check in ipairs(closeChecks) do
+            check:SetChecked(check.seconds == (db.lootRollAutoClose or AUTO_CLOSE_DEFAULT))
+        end
+        toast:SetChecked(db.lootRollToast ~= false)
+        for _, check in ipairs(growChecks) do
+            check:SetChecked(check.grow == (db.lootToastGrow or "down"))
+        end
+    end
+    Sync()
+    page:SetScript("OnShow", Sync)
     Settings.RegisterCanvasLayoutSubcategory(category, page, L.SETTINGS_LR_NAME)
 end)

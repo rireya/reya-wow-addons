@@ -90,6 +90,11 @@ local EN = {
     noticeWon = "%s won #%d: %s",
     noticeReserved = "%s got a reserved item: %s |cff8f8f8f(not counted)|r",
     noticeRecipe = "%s got a recipe: %s |cff8f8f8f(not counted)|r",
+    noticeNoCount = "%s %s: %s |cff8f8f8f(not counted)|r",
+    reasonWord_held = "held",
+    reasonWord_manual = "not counted",
+    reasonWord_offspec = "off spec",
+    reasonWord_grade = "below the count grade",
     noticeOtherReserve = "|cffffd100(reserved by %s)|r",
     realLootRead = "Also read a real loot line: %s  %s",
     shareTestOnly = "Test mode: shown only in your chat window.",
@@ -127,6 +132,24 @@ local EN = {
     tipReserved = "Reserved: not counted",
     tipCounts = "Counts as a win",
     tipRecipeNoCount = "Recipe: not counted",
+    tipHeld = "Held: not counted until it is handed out",
+    tipNoCount = "Taken out of the count",
+    tipOffspec = "Off spec: not counted",
+    tipOffspecCounts = "Off spec: counts as a win",
+    tipLowGrade = "Below the raid count grade (%s): not counted",
+    gradeName2 = "Uncommon",
+    gradeName3 = "Rare",
+    gradeName4 = "Epic",
+    tagRecipe = "recipe",
+    tagHeld = "held",
+    tagNoCount = "not counted",
+    tagOffspec = "off spec",
+    menuUnhold = "Count it as mine (stop holding)",
+    menuHold = "Hold it to hand out (not counted)",
+    menuNoCount = "Take out of the count",
+    menuCountAgain = "Count it again",
+    menuOffspec = "Mark as off spec",
+    menuUnmarkOffspec = "Unmark off spec",
     recipe = "Recipe",
     wonByRoll = "won by roll",
     looted = "looted",
@@ -157,6 +180,9 @@ local EN = {
     countCell = "%d",
     badgeReserved = "R",
     badgeRecipe = "Rc",
+    badgeHeld = "H",
+    badgeNoCount = "X",
+    badgeOffspec = "OS",
 
     -- 창
     tipClose = { "Close", "Esc closes it too." },
@@ -173,7 +199,10 @@ local EN = {
     tipReserves = { "Reserves", "Write down who reserved which item.", "When that player gets it, it is not counted." },
     btnPayout = "Payout",
     tipPayout = { "Payout", "Splits the gold from this record's trades", "per player and per party." },
-    tipMore = { "More", "Reset the current record, delete the record shown,", "or open another window." },
+    tipMore = { "More", "Sort the list, reset the current record,", "delete the record shown, or open another window." },
+    menuSortTitle = "Sort",
+    menuSort_party = "Group order",
+    menuSort_count = "Fewest items first",
     menuResetRecord = "Reset the current record",
     menuDeleteRecord = "Delete the record shown",
     menuWindows = "Open window",
@@ -264,6 +293,7 @@ local EN = {
     testDungeon = "Test dungeon",
     testNote = "Tier bracers (a note with no link)",
     testMade = "Test: made and read %d loot lines.",
+    testRaidMarks = "Raid examples: one of your items is held (H), one of %s's is off spec (OS), %s's is not counted (X).",
     testNoItems = "No items in your gear or bags to test with.",
     testParseOk = "|cff40ff40Line reading: all OK|r",
     testParseFailed = "|cffff4040Line reading: %d failed|r  (please report the lines below)",
@@ -339,6 +369,11 @@ local KO = {
     noticeWon = "%s %d득: %s",
     noticeReserved = "%s 선입: %s |cff8f8f8f(득 아님)|r",
     noticeRecipe = "%s 도안: %s |cff8f8f8f(득 아님)|r",
+    noticeNoCount = "%s %s: %s |cff8f8f8f(득 아님)|r",
+    reasonWord_held = "보관",
+    reasonWord_manual = "득 뺌",
+    reasonWord_offspec = "부특",
+    reasonWord_grade = "득 등급 아래",
     noticeOtherReserve = "|cffffd100(%s 선입 템)|r",
     realLootRead = "실제 전리품 줄도 읽었습니다: %s  %s",
     shareTestOnly = "테스트라서 내 채팅창에만 보여 줍니다.",
@@ -376,6 +411,24 @@ local KO = {
     tipReserved = "선입: 득에서 뺌",
     tipCounts = "득으로 셈",
     tipRecipeNoCount = "도안: 득으로 안 셈",
+    tipHeld = "보관: 나눌 때까지 득에서 뺌",
+    tipNoCount = "득에서 뺌",
+    tipOffspec = "부특: 득으로 안 셈",
+    tipOffspecCounts = "부특: 1득으로 셈",
+    tipLowGrade = "공격대 득 등급(%s)보다 낮음: 득으로 안 셈",
+    gradeName2 = "고급",
+    gradeName3 = "희귀",
+    gradeName4 = "영웅",
+    tagRecipe = "도안",
+    tagHeld = "보관",
+    tagNoCount = "득 뺌",
+    tagOffspec = "부특",
+    menuUnhold = "내 득으로 셈 (보관 풀기)",
+    menuHold = "나눌 템으로 보관 (득에서 뺌)",
+    menuNoCount = "득에서 빼기",
+    menuCountAgain = "득에 다시 넣기",
+    menuOffspec = "부특으로 표시",
+    menuUnmarkOffspec = "부특 표시 지우기",
     recipe = "도안",
     wonByRoll = "주사위로 획득",
     looted = "획득",
@@ -406,6 +459,9 @@ local KO = {
     countCell = "%d득",
     badgeReserved = "선",
     badgeRecipe = "도",
+    badgeHeld = "보",
+    badgeNoCount = "빼",
+    badgeOffspec = "부",
 
     -- 창
     tipClose = { "닫기", "ESC로도 닫힙니다." },
@@ -422,7 +478,10 @@ local KO = {
     tipReserves = { "선입", "누가 어떤 템을 선입했는지 적어 둡니다.", "그 사람이 그 템을 얻으면 자동으로 득에서 뺍니다." },
     btnPayout = "정산",
     tipPayout = { "정산", "이 기록 사람들과 한 거래로", "1인당·파티당 골드를 셈합니다." },
-    tipMore = { "더 보기", "지금 기록 초기화, 보는 기록 삭제,", "다른 창 열기" },
+    tipMore = { "더 보기", "목록 정렬, 지금 기록 초기화,", "보는 기록 삭제, 다른 창 열기" },
+    menuSortTitle = "정렬",
+    menuSort_party = "파티 순서",
+    menuSort_count = "득 적은 순",
     menuResetRecord = "지금 기록 초기화",
     menuDeleteRecord = "보는 기록 삭제",
     menuWindows = "창 열기",
@@ -513,6 +572,7 @@ local KO = {
     testDungeon = "테스트 던전",
     testNote = "대장 손목 (링크 없이 메모로 적은 예)",
     testMade = "테스트: 전리품 줄 %d개를 만들어 읽었습니다.",
+    testRaidMarks = "공격대 예시: 내 템 하나는 보관(보), %s의 템 하나는 부특(부), %s의 템은 득에서 뺌(빼).",
     testNoItems = "장비·가방에 시험할 템이 없습니다.",
     testParseOk = "|cff40ff40줄 읽기: 모두 성공|r",
     testParseFailed = "|cffff4040줄 읽기: %d개 실패|r  (아래 줄을 알려 주세요)",
@@ -794,8 +854,24 @@ local function MemberOf(session, key)
     return member
 end
 
+-- 파티 순서 자리(본 창 기본 정렬, 2026-12-06 사용자 요청 "정렬 기본을 파티 순서와 맞춰줘"): 5인은 GroupUnits
+-- 차례(나, 파티1~4). 공격대는 공격대 창처럼 파티(1~8) 차례로, 같은 파티 안은 공격대 번호 차례(파티 x 100 + 번호).
+-- 파티 번호는 GetRaidRosterInfo의 셋째 값이다(EllesmereUI가 포에버에서 쓴다). 못 읽으면 GroupUnits 차례.
+-- 모의 시험: tests/LootCount/test_member_sort.py (roster_slot)
+function view.RosterSlot(unit, position)
+    local index = tonumber(unit:match("^raid(%d+)$"))
+    if index and GetRaidRosterInfo then
+        local _, _, subgroup = GetRaidRosterInfo(index)
+        subgroup = Plain(subgroup)
+        if type(subgroup) == "number" then
+            return subgroup * 100 + index
+        end
+    end
+    return position
+end
+
 local function UpdateRoster(session)
-    for _, unit in ipairs(GroupUnits()) do
+    for position, unit in ipairs(GroupUnits()) do
         if UnitExists(unit) then
             local name = UnitName(unit)
             local key = KeyOf(name)
@@ -804,14 +880,110 @@ local function UpdateRoster(session)
                 NoteName(member, name)
                 local _, class = UnitClass(unit)
                 member.class = Plain(class) or member.class
+                member.slot = view.RosterSlot(unit, position)   -- 나간 사람은 마지막 자리가 남는다
             end
         end
     end
 end
 
 -- 득으로 세는 템: 선입 표시한 템과 도안은 빼고 센다(도안은 득 아님, 2026-11-17 파티 룰).
+-- 2026-12-03 공격대 지원(docs/LootCount/plans/2026-12-03-raid-support-design.md):
+--   공장 보관(held)과 득에서 뺀 템(noCount)도 뺀다. 부특(offspec)은 설정 "부특도 1득"이 꺼져 있으면 뺀다.
+--   공격대 기록의 템(raid)은 등급이 설정 "공격대 득 등급"보다 낮으면 뺀다.
+--   설정은 셀 때마다 봐서, 레이드 중에 바꿔도 지난 템에 바로 맞는다.
+-- 모의 시험: tests/LootCount/test_raid_count.py (counts)
 local function Counts(item)
-    return not item.excluded and not item.recipe
+    if item.excluded or item.recipe or item.noCount or item.held then
+        return false
+    end
+    if item.offspec and not (db and db.offspecCounts == true) then
+        return false
+    end
+    if item.raid and (item.quality or MIN_QUALITY) < (db and db.raidMinQuality or MIN_QUALITY) then
+        return false
+    end
+    return true
+end
+
+-- 득으로 안 세는 까닭(템 툴팁). Counts와 같은 차례이고, 세면 nil.
+-- reserved(선입), recipe(도안), held(공장 보관), manual(득에서 빼기), offspec(부특), grade(공격대 득 등급 아래)
+function view.NoCountReason(item)
+    if item.excluded then
+        return "reserved"
+    elseif item.recipe then
+        return "recipe"
+    elseif item.held then
+        return "held"
+    elseif item.noCount then
+        return "manual"
+    elseif item.offspec and not (db and db.offspecCounts == true) then
+        return "offspec"
+    elseif item.raid and (item.quality or MIN_QUALITY) < (db and db.raidMinQuality or MIN_QUALITY) then
+        return "grade"
+    end
+    return nil
+end
+
+-- 까닭마다 툴팁 줄: 글 이름과 색
+view.REASON_TIPS = {
+    reserved = { "tipReserved", 1, 0.82, 0 },
+    recipe = { "tipRecipeNoCount", 0.4, 0.8, 1 },
+    held = { "tipHeld", 1, 0.62, 0.25 },
+    manual = { "tipNoCount", 1, 0.38, 0.38 },
+    offspec = { "tipOffspec", 0.75, 0.5, 1 },
+    grade = { "tipLowGrade", 0.7, 0.7, 0.7 },
+}
+
+-- 템 표시: 아이콘 배지(한 글자)와 사람 툴팁의 꼬리표(낱말)가 같은 차례와 색을 쓴다.
+-- 선입 > 도안 > 보관 > 빼기 > 부특. 차비("차")는 격자에서 게임 주사위 기록이 있을 때만 맨 끝에 붙는다.
+view.MARKS = {
+    { flag = "excluded", badge = "badgeReserved", tag = "reservedTag", color = "ffd100" },
+    { flag = "recipe", badge = "badgeRecipe", tag = "tagRecipe", color = "66ccff" },
+    { flag = "held", badge = "badgeHeld", tag = "tagHeld", color = "ff9f40" },
+    { flag = "noCount", badge = "badgeNoCount", tag = "tagNoCount", color = "ff6060" },
+    { flag = "offspec", badge = "badgeOffspec", tag = "tagOffspec", color = "c080ff" },
+}
+
+function view.Mark(item)
+    for _, mark in ipairs(view.MARKS) do
+        if item[mark.flag] then
+            return mark
+        end
+    end
+    return nil
+end
+
+-- 모의 시험: tests/LootCount/test_raid_count.py (badge)
+function view.Badge(item, greedLike)
+    local mark = view.Mark(item)
+    if mark then
+        return "|cff" .. mark.color .. L[mark.badge] .. "|r"
+    end
+    return greedLike and ("|cffb0b0b0" .. L.badgeGreed .. "|r") or ""
+end
+
+function view.Tag(item)
+    local mark = view.Mark(item)
+    return mark and ("  |cff" .. mark.color .. L[mark.tag] .. "|r") or ""
+end
+
+-- 부특 표시를 붙이거나 보관을 풀 기록: 내 몫이고 같은 템(아이디)이며 판 기록(sale)이 없는 것.
+-- 보관인 템을 먼저, 오래된 것부터(거래로 옮길 때 Trades.lua MoveItems도 오래된 것부터 옮긴다).
+-- heldOnly면 보관인 템만 본다. 모의 시험: tests/LootCount/test_raid_count.py (mark_target)
+function view.MarkTarget(session, id, heldOnly)
+    local me, first = view.Me(), nil
+    for _, item in ipairs(session.items) do
+        if item.id == id and item.owner == me and not item.sale then
+            if item.held then
+                return item
+            end
+            first = first or item
+        end
+    end
+    if heldOnly then
+        return nil
+    end
+    return first
 end
 
 local function CountOf(session, key)
@@ -1025,6 +1197,11 @@ local function AddLoot(session, name, link, via, done)
         done("skipped")
         return
     end
+    -- 공장 보관(2026-12-03): 공격대 기록에서 전리품 담당자로 나눌 칸이던 템(받을 사람이 있는 칸)을 내가 얻으면
+    -- 나눌 때까지 득에서 뺀다. 전리품 창은 곧 닫히니 줄이 온 지금 본다(템 정보는 늦게 올 수 있다).
+    -- MasterLoot.lua가 판단한다(코드 검토 뒤: 등급 아래로 자동 획득한 템은 빼려고 그 창의 템만 본다).
+    local mine = key == view.Me()
+    local looting = mine and ns.MasterLooting ~= nil and ns.MasterLooting(id)
     item:ContinueOnItemLoad(function()
         local _, _, quality, _, _, _, _, _, _, icon, _, classID, _, bindType = GetItemInfo(link)
         if bindType ~= BIND_ON_PICKUP or not quality or quality < MIN_QUALITY or classID == CLASS_QUEST then
@@ -1043,16 +1220,33 @@ local function AddLoot(session, name, link, via, done)
             id = id, link = link, owner = key, at = time(), icon = icon, quality = quality, via = via,
             recipe = classID == CLASS_RECIPE or nil,
         }
+        -- 지금 주사위 판이 이 템의 판이면(Rolls.lua): 그 판에서 내가 이겨 받은 템은 보관하지 않는다. 부특 판의 템을
+        -- 남에게 줬거나(시체에서 바로 준 템) 내가 이겨 받았으면 부특 표시를 붙인다.
+        -- 모의 시험: tests/LootCount/test_raid_count.py (hold_on_loot, offspec_on_loot)
+        local round = ns.RoundFor and ns.RoundFor(id, session.test == true) or nil
+        local won = round ~= nil and round.winner == key
+        if session.kind == "raid" then
+            record.raid = true
+            record.held = (mine and db.holdAsLooter ~= false and looting and not won) or nil
+            record.wasHeld = record.held     -- 나눌 템: 잘못 넘겨 돌려받으면 다시 보관한다(Trades.lua)
+        end
+        if round and round.kind == "off" and (not mine or won) then
+            record.offspec = true
+        end
         table.insert(session.items, record)
         local claimed, other = MatchClaim(session, record)
         session.lastActive = time()
         Refresh()
         local note
+        local reason = view.NoCountReason(record)
         if claimed then
             note = string.format(L.noticeReserved, ColoredName(member, key), link)
         else
             if record.recipe then
                 note = string.format(L.noticeRecipe, ColoredName(member, key), link)
+            elseif reason then
+                -- 보관, 부특, 등급 아래: "레야 보관: [템] (득 아님)"(코드 검토 뒤, "N득"으로 헷갈리지 않게)
+                note = string.format(L.noticeNoCount, ColoredName(member, key), L["reasonWord_" .. reason] or "", link)
             else
                 note = string.format(L.noticeWon, ColoredName(member, key), CountOf(session, key), link)
             end
@@ -1122,7 +1316,7 @@ local function OnLootChat(text)
 end
 
 -------------------------------------------------------------------------------
--- 보기용 목록: 사람마다 득 수와 템. 득이 적은 사람부터(저득주 판단용).
+-- 보기용 목록: 사람마다 득 수와 템. 기본은 파티 순서, … 메뉴에서 득이 적은 순(저득주 판단용)을 고른다(2026-12-06).
 -------------------------------------------------------------------------------
 -- 지금 기록의 던전 안에서 그룹으로 도는 중인지(5인 던전은 판 확인이 끝난 뒤). 아니면 선입 칸에 적은
 -- 선입은 다음 판 목록(db.nextClaims)에 들어가, 던전에 들어갈 때 새 기록에 붙는다.
@@ -1207,6 +1401,10 @@ local function BuildRows(session)
             table.insert(entry.claims, claim)
         end
     end
+    -- 정렬(2026-12-06): 기본(db.memberSort "party")은 파티 순서. 지금 그룹에 있는 사람이 먼저이고, 그 안은 파티
+    -- 순서 자리(member.slot, UpdateRoster)이며, 자리를 모르는 사람(예전 기록)은 뒤다. "count"는 예전처럼 득이 적은
+    -- 순(저득주 판단용, 본 창 … 메뉴에서 고른다). 같으면 이름 순. 모의 시험: tests/LootCount/test_member_sort.py
+    local byCount = db.memberSort == "count"
     table.sort(list, function(a, b)
         if heldOrder then
             local first, second = heldOrder[a.key] or math.huge, heldOrder[b.key] or math.huge
@@ -1214,8 +1412,18 @@ local function BuildRows(session)
                 return first < second
             end
         end
-        if a.count ~= b.count then
-            return a.count < b.count
+        if byCount then
+            if a.count ~= b.count then
+                return a.count < b.count
+            end
+        else
+            if a.present ~= b.present then
+                return a.present
+            end
+            local slotA, slotB = a.member.slot or math.huge, b.member.slot or math.huge
+            if slotA ~= slotB then
+                return slotA < slotB
+            end
         end
         local nameA, nameB = a.member.name or a.key, b.member.name or b.key
         if nameA ~= nameB then
@@ -1621,12 +1829,19 @@ local function ItemTooltip(owner, item)
         GameTooltip:SetText(item.link)
     end
     GameTooltip:AddLine(" ")
-    if item.excluded then
-        GameTooltip:AddLine(L.tipReserved, 1, 0.82, 0)
-    elseif item.recipe then
-        GameTooltip:AddLine(L.tipRecipeNoCount, 0.4, 0.8, 1)
+    local reason = view.NoCountReason(item)
+    if reason then
+        local tip = view.REASON_TIPS[reason]
+        local text = L[tip[1]]
+        if reason == "grade" then
+            text = text:format(L["gradeName" .. (db.raidMinQuality or MIN_QUALITY)] or "?")
+        end
+        GameTooltip:AddLine(text, tip[2], tip[3], tip[4])
     else
         GameTooltip:AddLine(L.tipCounts, 0.3, 1, 0.3)
+        if item.offspec then
+            GameTooltip:AddLine(L.tipOffspecCounts, 0.75, 0.5, 1)
+        end
     end
     GameTooltip:AddLine(date("%H:%M", item.at) .. " " .. (item.via == "won" and L.wonByRoll or L.looted), 0.7, 0.7, 0.7)
     if ns.AddRollLines then
@@ -1648,11 +1863,33 @@ local function OpenItemMenu(owner, item)
         root:CreateButton(item.excluded and L.menuUnreserve or L.menuReserve, function()
             ToggleExcluded(item)
         end)
+        -- 2026-12-03 공격대 지원: 보관 풀기·붙이기(내 템, 자동 보관이 빠졌을 때), 득에서 빼기(선입과 따로), 부특 표시
+        if item.held then
+            root:CreateButton(L.menuUnhold, function()
+                item.held = nil
+                Edited()
+            end)
+        elseif item.owner == view.Me() then
+            root:CreateButton(L.menuHold, function()
+                item.held, item.wasHeld = true, true
+                Edited()
+            end)
+        end
+        root:CreateButton(item.noCount and L.menuCountAgain or L.menuNoCount, function()
+            item.noCount = not item.noCount or nil
+            Edited()
+        end)
+        root:CreateButton(item.offspec and L.menuUnmarkOffspec or L.menuOffspec, function()
+            item.offspec = not item.offspec or nil
+            Edited()
+        end)
         local move = root:CreateButton(L.menuMove)
         for _, entry in ipairs(BuildRows(session)) do
             if entry.key ~= item.owner then
                 move:CreateButton(ColoredName(entry.member, entry.key), function()
-                    item.owner = entry.key
+                    -- 거래로 옮길 때(Trades.lua MoveItems)와 같게: 보관을 지우고 받은 사람 선입과 맞춘다.
+                    item.owner, item.held = entry.key, nil
+                    MatchClaim(session, item)
                     Edited()
                 end)
             end
@@ -1857,7 +2094,7 @@ local function RowEnter(self)
     GameTooltip:SetText(ColoredName(entry.member, entry.key))
     GameTooltip:AddLine(string.format(L.rowCount, entry.count) .. (entry.present and "" or ("  ·  " .. L.leftGroup)), 1, 0.82, 0)
     for _, item in ipairs(entry.items) do
-        GameTooltip:AddLine(item.link .. (item.excluded and ("  |cffffd100" .. L.reservedTag .. "|r") or ""), 1, 1, 1)
+        GameTooltip:AddLine(item.link .. view.Tag(item), 1, 1, 1)   -- 꼬리표: 선입, 도안, 보관, 득 뺌, 부특
     end
     for _, claim in ipairs(entry.claimList) do
         GameTooltip:AddLine(L.reserveWord .. "  " .. (claim.link or claim.note or "?")
@@ -1985,10 +2222,9 @@ local function FillRow(row, entry, index, session, split)
             button:ClearAllPoints()
             button:SetPoint("LEFT", row, "LEFT", spot.x, 0)
             button.icon:SetTexture(item.icon or 134400)
-            button.icon:SetDesaturated(not Counts(item))      -- 흐린 아이콘 = 득으로 안 셈(선입·도안)
+            button.icon:SetDesaturated(not Counts(item))      -- 흐린 아이콘 = 득으로 안 셈(view.NoCountReason)
             button.border:SetColorTexture(QualityColor(item.quality))
-            button.badge:SetText(item.excluded and ("|cffffd100" .. L.badgeReserved .. "|r")
-                or (item.recipe and ("|cff66ccff" .. L.badgeRecipe .. "|r") or ""))
+            button.badge:SetText(view.Badge(item, false))     -- 줄에는 차비 칸이 따로 있다
             button:SetAlpha(1)
             button:Show()
         else
@@ -2111,15 +2347,7 @@ function view.FillIcons(cell, entry, session, split)
             button.icon:SetTexture(item.icon or 134400)
             button.icon:SetDesaturated(not Counts(item))
             button.border:SetColorTexture(QualityColor(item.quality))
-            local badge = ""
-            if item.excluded then
-                badge = "|cffffd100" .. L.badgeReserved .. "|r"
-            elseif item.recipe then
-                badge = "|cff66ccff" .. L.badgeRecipe .. "|r"
-            elseif split and GreedLike(ItemChoice(session, item)) then
-                badge = "|cffb0b0b0" .. L.badgeGreed .. "|r"
-            end
-            button.badge:SetText(badge)
+            button.badge:SetText(view.Badge(item, split and GreedLike(ItemChoice(session, item))))
             button:Show()
         else
             button:Hide()
@@ -2158,7 +2386,7 @@ function view.HideCells()
     end
 end
 
--- 격자를 채우고 보이는 줄 수를 돌려준다. 득 적은 순으로 왼쪽 칸 위에서 아래, 이어서 오른쪽 칸.
+-- 격자를 채우고 보이는 줄 수를 돌려준다. 정렬 순서(파티 순서 또는 득 적은 순)로 왼쪽 칸 위에서 아래, 이어서 오른쪽 칸.
 -- 40명이 넘으면(줄이 20을 넘으면) 휠로 두 칸을 함께 내리고, 오른쪽에 스크롤 표시를 보인다.
 function view.FillGrid(list, session, split)
     local total = math.ceil(#list / 2)
@@ -2255,6 +2483,19 @@ function view.OpenMore(owner)
         return
     end
     MenuUtil.CreateContextMenu(owner, function(_, root)
+        -- 사람 목록 정렬(2026-12-06): 파티 순서(기본)와 득 적은 순. 고르면 기억한다(db.memberSort).
+        root:CreateTitle(L.menuSortTitle)
+        for _, mode in ipairs({ "party", "count" }) do
+            root:CreateRadio(L["menuSort_" .. mode], function()
+                return (db.memberSort or "party") == mode
+            end, function()
+                db.memberSort = mode
+                ReleaseOrder()
+                Refresh()
+                return MenuResponse and MenuResponse.Close
+            end)
+        end
+        root:CreateDivider()
         root:CreateButton(L.menuResetRecord, function()
             AskNew()
         end)
@@ -3602,6 +3843,23 @@ local function TestLines(Pick, boe, raid)
     return lines, broken
 end
 
+-- 공격대 테스트 예시(2026-12-03): 내가 얻은 템 하나는 공장 보관, 6번 사람의 템 하나는 부특,
+-- 7번 사람의 템은 득에서 뺀다. 배지(보, 부, 빼)와 득 수가 바뀌는 것을 본다.
+function view.TestRaidMarks(session)
+    local me = view.Me()
+    local sixth, seventh = KeyOf(TEST_MEMBERS[6].name), KeyOf(TEST_MEMBERS[7].name)
+    local done = {}
+    for _, item in ipairs(session.items) do
+        if not done.held and item.owner == me then
+            item.held, done.held = true, true
+        elseif not done.offspec and item.owner == sixth then
+            item.offspec, done.offspec = true, true
+        elseif not done.noCount and item.owner == seventh then
+            item.noCount, done.noCount = true, true
+        end
+    end
+end
+
 local function RunTest(raid)
     if not frame then
         CreateWindow()
@@ -3611,12 +3869,14 @@ local function RunTest(raid)
         mapName = raid and L.testRaid or L.testDungeon, kind = raid and "raid" or "party",
         members = {}, items = {},
     }
+    local slot = 0
     local function Join(name, class, absent)
         local key = KeyOf(name)
         if key then
             local member = MemberOf(session, key)
             NoteName(member, name)
-            member.class, member.absent = class, absent
+            slot = slot + 1
+            member.class, member.absent, member.slot = class, absent, slot   -- 파티 순서: 들어온 차례
         end
     end
     local _, myClass = UnitClass("player")
@@ -3683,6 +3943,11 @@ local function RunTest(raid)
         end
         if #bop == 0 then
             Line(L.testNoBop)
+        end
+        if raid then
+            view.TestRaidMarks(session)   -- 공격대 예시(2026-12-03): 보관, 부특, 득에서 뺌
+            Refresh()
+            Line(string.format(L.testRaidMarks, Short(TEST_MEMBERS[6].name) or "?", Short(TEST_MEMBERS[7].name) or "?"))
         end
         Line(string.format(L.testReserves, #ClaimsOf(session)))
         Line(L.testEnds)
@@ -4091,4 +4356,68 @@ end
 ns.ResetView = function()
     viewIndex, scrollOffset = 0, 0
     ReleaseOrder()
+end
+
+-- Rolls.lua(주사위 판 종류·승자, [부르기])와 잇는 곳(2026-12-03 공격대 지원). test면 테스트 기록을 본다.
+local function ActiveSession(test)
+    if test then
+        return testSession
+    end
+    return db.session
+end
+
+local function LinkID(link)
+    return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
+end
+
+ns.MyKey = view.Me
+ns.MatchClaim = MatchClaim            -- Trades.lua: 거래로 넘긴 템을 받은 사람의 선입과 맞춘다
+
+-- 그 템의 내 기록에 부특 표시를 붙이거나(on) 지운다. 고친 기록이 있으면 true.
+ns.MarkOffspec = function(link, on, test)
+    local session, id = ActiveSession(test), LinkID(link)
+    local target = session and id and view.MarkTarget(session, id, false)
+    if not target then
+        return false
+    end
+    target.offspec = on and true or nil
+    Refresh()
+    return true
+end
+
+-- 그 템 판에서 내가 이겼을 때: 그 템의 내 보관 기록 하나를 풀어 내 득으로 센다. 푼 기록이 있으면 true.
+ns.ResolveHeld = function(link, test)
+    local session, id = ActiveSession(test), LinkID(link)
+    local target = session and id and view.MarkTarget(session, id, true)
+    if not target then
+        return false
+    end
+    target.held = nil
+    Refresh()
+    return true
+end
+
+-- [부르기] 목록: 지금 기록에서 내 몫인 템(판 기록 없는 것). 보관인 템 먼저, 그 안에서 새것부터.
+-- 모의 시험: tests/LootCount/test_raid_rolls.py (my_items)
+ns.MyItems = function(test)
+    local session, held, other = ActiveSession(test), {}, {}
+    if session then
+        local me = view.Me()
+        for index = #session.items, 1, -1 do
+            local item = session.items[index]
+            if item.owner == me and not item.sale then
+                table.insert(item.held and held or other, item)
+            end
+        end
+    end
+    for _, item in ipairs(other) do
+        table.insert(held, item)
+    end
+    return held
+end
+
+-- 지금 기록이 공격대 기록인지(주사위 창 줄 수, 부르는 글)
+ns.IsRaidRecord = function(test)
+    local session = ActiveSession(test)
+    return session ~= nil and session.kind == "raid"
 end

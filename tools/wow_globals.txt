@@ -32,6 +32,7 @@ GetShapeshiftFormID
 # 파티, 길드, 인스턴스
 IsInGroup IsInRaid IsInGuild IsInInstance GetInstanceInfo GetNumGroupMembers GetNumSubgroupMembers
 GetNumGuildMembers GetGuildRosterInfo Ambiguate InCombatLockdown GetTime GetMoney GetLocale
+GetRaidRosterInfo   # 2026-12-06 Loot Ledger 파티 순서(공격대 파티 번호). EllesmereUI가 포에버에서 쓴다
 
 # 전리품과 거래
 GetNumLootItems GetLootSlotLink GetLootRollItemLink GetMasterLootCandidate GiveMasterLoot

@@ -19,7 +19,11 @@ local DEFAULT_POSITION = { point = "TOP", relPoint = "TOP", x = -340, y = -160 }
 local EN = {
     ML_TITLE = "Master loot",
     ML_CALL = "Roll",
-    ML_CALL_TIP = { "Call a roll", "Posts the item to party or raid chat to ask for /roll", "and starts a round for it in the roll window." },
+    ML_CALL_TIP = { "Call a roll", "Posts the item to party or raid chat to ask for /roll", "and starts a round for it in the roll window.",
+        "Right-click: call for off spec." },
+    ML_CALL_MAIN = "[Roll] %s: main spec only (%s)",
+    ML_CALL_OFF = "[Roll] %s: off spec (%s)",
+    ML_CALL_NOCOUNT = "not counted",
     ML_GIVE = "Give",
     ML_GIVE_TIP = { "Give", "Gives this item to the player you pick.", "The roll winner and the reserver come first." },
     ML_GIVE_TITLE = "Give to",
@@ -51,7 +55,11 @@ local EN = {
 local KO = {
     ML_TITLE = "전리품 나누기",
     ML_CALL = "주사위",
-    ML_CALL_TIP = { "주사위 요청", "파티·공격대 채팅에 템을 올려 주사위를 부르고,", "주사위 창에서 이 템으로 판을 시작합니다." },
+    ML_CALL_TIP = { "주사위 요청", "파티·공격대 채팅에 템을 올려 주사위를 부르고,", "주사위 창에서 이 템으로 판을 시작합니다.",
+        "오른쪽 클릭: 부특으로 부르기" },
+    ML_CALL_MAIN = "[주사위] %s 주특만 굴려 주세요 (%s)",
+    ML_CALL_OFF = "[주사위] %s 부특 굴려 주세요 (%s)",
+    ML_CALL_NOCOUNT = "득 안 셈",
     ML_GIVE = "주기",
     ML_GIVE_TIP = { "주기", "고른 사람에게 이 템을 줍니다.", "주사위 승자와 선입자가 맨 위에 나옵니다." },
     ML_GIVE_TITLE = "누구에게 줄까요",
@@ -174,32 +182,50 @@ end
 -------------------------------------------------------------------------------
 -- 주사위 요청과 주기
 -------------------------------------------------------------------------------
--- 주사위 요청 글: 룰대로 누가 굴릴지 붙인다. 도안은 바로 배울 수 있는 사람, 획귀는 필요한 사람,
--- 착귀는 누구나. 템 정보를 아직 못 불러왔으면 그냥 "굴려 주세요".
-local function CallLine(link)
+-- 주사위 요청 글: 룰대로 누가 굴릴지 붙인다. 도안은 바로 배울 수 있는 사람, 착귀는 누구나(판 종류와 상관없다).
+-- 2026-12-03 공격대 지원: kind "off"(부특)면 "부특 굴려 주세요 (규칙[, 득 안 셈])". 공격대 기록의 주특은
+-- "주특만 굴려 주세요 (규칙)". 5인 기록의 주특은 예전처럼 획귀면 필요한 사람, 템 정보를 아직 못 불러왔으면
+-- 그냥 "굴려 주세요". test면 테스트 기록을 본다(주사위 창 [부르기]). 모의: tests/LootCount/test_raid_rolls.py (call_line)
+local function CallLine(link, kind, test)
     local GetItemInfo = C_Item and C_Item.GetItemInfo or GetItemInfo
     local _, _, _, _, _, _, _, _, _, _, _, classID, _, bindType = GetItemInfo(link)
     if classID == 9 then              -- 도안(Enum.ItemClass.Recipe)
         return L.ML_CALL_RECIPE:format(link)
-    elseif bindType == 1 then         -- 획득 시 귀속
-        return L.ML_CALL_NEED:format(link)
     elseif bindType == 2 then         -- 착용 시 귀속
         return L.ML_CALL_ANY:format(link)
+    end
+    local db = ns.GetDB()
+    if kind == "off" then
+        local note = L["ROLL_MODE_" .. ns.RollModeFor("off")]
+        if db.offspecCounts ~= true then
+            note = note .. ", " .. L.ML_CALL_NOCOUNT
+        end
+        return L.ML_CALL_OFF:format(link, note)
+    end
+    if ns.IsRaidRecord(test) then
+        return L.ML_CALL_MAIN:format(link, L["ROLL_MODE_" .. ns.RollModeFor("main")])
+    end
+    if bindType == 1 then             -- 획득 시 귀속
+        return L.ML_CALL_NEED:format(link)
     end
     return L.ML_CALL_LINE:format(link)
 end
 
-local function CallRoll(item)
+-- kind: "main"(주특, 왼쪽 클릭) 또는 "off"(부특, 오른쪽 클릭). 시체에서 바로 준 템의 부특 표시는
+-- 그 사람이 받은 줄이 기록될 때 LootCount.lua AddLoot가 지금 판을 보고 붙인다.
+local function CallRoll(item, kind)
     if InCombatLockdown() then
         ns.Say(L.ML_IN_COMBAT)
         return
     end
-    ns.SendLines({ CallLine(item.link) }, false)
+    ns.SendLines({ CallLine(item.link, kind, false) }, false)
     if ns.StartRollRound then
-        ns.StartRollRound(item.link)
+        ns.StartRollRound(item.link, kind)
     end
     RefreshWindow()
 end
+
+ns.CallLine = CallLine                -- Rolls.lua [부르기]도 같은 글을 쓴다
 
 -- 묻는 사이 전리품 창이 바뀌었을 수 있다: 같은 칸에 같은 템이 있고 그 사람이 받을 수 있을 때만 준다.
 StaticPopupDialogs.LOOTCOUNT_GIVE = {
@@ -333,12 +359,13 @@ local function NewRow(index)
         OpenGiveMenu(self, self:GetParent().data)
     end, L.ML_GIVE_TIP)
     row.give:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-    row.call = ns.NewButton(row, L.ML_CALL, 52, function(self)
+    row.call = ns.NewButton(row, L.ML_CALL, 52, function(self, button)
         local data = self:GetParent().data
         if data then
-            CallRoll(data)
+            CallRoll(data, button == "RightButton" and "off" or "main")
         end
     end, L.ML_CALL_TIP)
+    row.call:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     row.call:SetPoint("RIGHT", row.give, "LEFT", -6, 0)
     return row
 end
@@ -426,6 +453,14 @@ local function ShowWindow()
     RefreshWindow()
 end
 
+-- 전리품 담당자로 그 템을 나누는 중인지(공장 보관, 2026-12-03): 그 템이 받을 사람이 있는 칸(나눌 칸)이던 창이
+-- 열려 있거나, 그 창이 닫힌 지 HOLD_GRACE초 안이면 그렇다. 템을 얻은 줄이 창이 닫힌 뒤에 올 수 있어서다.
+-- 코드 검토 뒤 그 창의 나눌 칸이던 템만 본다(등급 아래라 저절로 얻은 템까지 보관하지 않게).
+-- LootCount.lua AddLoot가 공격대 기록에서 내가 얻은 템을 보관할지 정할 때 쓴다.
+-- 모의 시험: tests/LootCount/test_raid_count.py (master_looting)
+local HOLD_GRACE = 15
+local looterOpen, looterClosedAt, looterIDs = false, nil, {}
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("LOOT_OPENED")
 events:RegisterEvent("LOOT_SLOT_CLEARED")
@@ -436,17 +471,38 @@ events:SetScript("OnEvent", function(_, event)
         return
     end
     if event == "LOOT_CLOSED" then
+        if looterOpen then
+            looterClosedAt = GetTime()
+        end
+        looterOpen = false
         if frame then
             frame:Hide()
         end
     elseif event == "LOOT_OPENED" then
-        if db.masterLootPopup ~= false and #LootItems() > 0 then
+        local items = LootItems()
+        looterOpen = #items > 0
+        if looterOpen then
+            looterIDs = {}
+            for _, item in ipairs(items) do
+                if item.id then
+                    looterIDs[item.id] = true
+                end
+            end
+        end
+        if db.masterLootPopup ~= false and looterOpen then
             ShowWindow()
         end
     else
         RefreshWindow()
     end
 end)
+
+ns.MasterLooting = function(id)
+    if not (id and looterIDs[id]) then
+        return false
+    end
+    return looterOpen or (looterClosedAt ~= nil and GetTime() - looterClosedAt <= HOLD_GRACE)
+end
 
 -------------------------------------------------------------------------------
 -- LootCount.lua와 잇는 곳
