@@ -49,14 +49,20 @@ local view = {
     GRID_ROW = 22,                    -- 2026-11-23 여백 개편 전에는 20
     GRID_GAP = 16,                    -- 두 칸 사이(가운데에 가는 세로선, view.columnRule)
     CELL_W = 188,                     -- (창 폭 416 - 양옆 여백 24 - 사이 16) / 2
-    -- 칸 하나: 이름 | 선입 아이콘 | 득 | 템 아이콘 3개 | +N (자리는 칸 왼쪽 기준)
+    -- 칸 하나: 번호 | 이름 | 선입 아이콘 | 득 | 템 아이콘 2개 | +N (자리는 칸 왼쪽 기준). 2026-12-06 사용자 요청
+    -- "이름 왼쪽에 번호도 써줘"로 번호 칸을 넣으면서, 이름 폭(68)은 지키고 템 아이콘을 3개에서 2개로 줄였다(나머지는
+    -- +N). 모의 시험: tests/LootCount/test_member_numbers.py (cell_spans)
+    CELL_NUM_X = 2,
+    CELL_NUM_W = 14,
+    CELL_NAME_X = 18,
     CELL_NAME_W = 68,
-    CELL_RES_X = 76,
-    CELL_COUNT_X = 92,
+    CELL_RES_X = 90,
+    CELL_COUNT_X = 106,
     CELL_COUNT_W = 28,
-    CELL_ICON_X = 126,
+    CELL_ICON_X = 140,
     CELL_ICON = 14,
-    CELL_ICONS = 3,
+    CELL_ICONS = 2,
+    CELL_MORE_W = 16,
     FOOTER_LINE = 34,                 -- 아래 한 줄(위에 구분선, 요약과 [결과 공지]). 여백 개편 전에는 26
     INSET = 12,                       -- 줄·칸·목록과 아래 줄의 양옆 여백(여백 개편 전에는 8)
     ROWS_TOP = HEADER_HEIGHT + 4,     -- 첫 줄 위치: 칸 이름 줄 아래 구분선(HEADER_HEIGHT - 3)에서 7 띄운다
@@ -2111,9 +2117,14 @@ local function NewRow(index)
     row.stripe = row:CreateTexture(nil, "BACKGROUND")
     row.stripe:SetAllPoints()
     row.stripe:SetColorTexture(1, 1, 1, 0.04)
+    -- 번호(2026-12-06): 이름 칸(NAME_WIDTH)의 왼쪽 18을 쓴다. 다른 칸은 제자리다. Refresh가 정렬된 차례를 쓴다.
+    row.number = NewText(row, 11, 0.55, 0.55, 0.55)
+    row.number:SetPoint("LEFT", row, "LEFT", 4, 0)
+    row.number:SetWidth(16)
+    row.number:SetJustifyH("RIGHT")
     row.name = NewText(row, 13)
-    row.name:SetPoint("LEFT", row, "LEFT", 4, 0)
-    row.name:SetWidth(NAME_WIDTH)
+    row.name:SetPoint("LEFT", row, "LEFT", 4 + 18, 0)
+    row.name:SetWidth(NAME_WIDTH - 18)
     row.count = NewText(row, 13)
     row.count:SetPoint("LEFT", row, "LEFT", COUNT_X, 0)
     row.count:SetWidth(COUNT_WIDTH)
@@ -2300,8 +2311,12 @@ function view.NewCell(index)
         -view.ROWS_TOP - (cell.line - 1) * view.GRID_ROW)
     cell.back = cell:CreateTexture(nil, "BACKGROUND")
     cell.back:SetAllPoints()
+    cell.number = NewText(cell, 10, 0.55, 0.55, 0.55)      -- 정렬된 차례(view.FillGrid가 쓴다)
+    cell.number:SetPoint("LEFT", cell, "LEFT", view.CELL_NUM_X, 0)
+    cell.number:SetWidth(view.CELL_NUM_W)
+    cell.number:SetJustifyH("RIGHT")
     cell.name = NewText(cell, 12)
-    cell.name:SetPoint("LEFT", cell, "LEFT", 4, 0)
+    cell.name:SetPoint("LEFT", cell, "LEFT", view.CELL_NAME_X, 0)
     cell.name:SetWidth(view.CELL_NAME_W)
     cell.count = NewText(cell, 12)
     cell.count:SetPoint("LEFT", cell, "LEFT", view.CELL_COUNT_X, 0)
@@ -2321,6 +2336,9 @@ function view.NewCell(index)
         cell.icons[slot] = icon
     end
     cell.more = NewText(cell, 10, 0.7, 0.7, 0.7)
+    -- "+N"은 템 아이콘 바로 뒤(2026-12-06 전에는 자리를 잡지 않아 보이지 않았다).
+    cell.more:SetPoint("LEFT", cell, "LEFT", view.CELL_ICON_X + view.CELL_ICONS * (view.CELL_ICON + 2), 0)
+    cell.more:SetWidth(view.CELL_MORE_W)
     cell:EnableMouse(true)
     cell:SetScript("OnEnter", RowEnter)
     cell:SetScript("OnLeave", HideTooltip)
@@ -2405,6 +2423,8 @@ function view.FillGrid(list, session, split)
             cell = cell or view.NewCell(index)
             view.cells[index] = cell
             view.FillCell(cell, entry, session, split)
+            -- 번호: 목록에서의 차례(모의: grid_position)
+            cell.number:SetText((index > view.GRID_ROWS and total or 0) + scrollOffset + line)
         elseif cell then
             cell.entry = nil
             cell:Hide()
@@ -3205,6 +3225,7 @@ Refresh = function()
             local entry = list[index + scrollOffset]
             if index <= shown and entry then
                 FillRow(row, entry, index, session, split)
+                row.number:SetText(index + scrollOffset)      -- 번호: 목록에서의 차례(모의: row_position)
                 row:Show()
             else
                 row.entry = nil
