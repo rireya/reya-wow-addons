@@ -30,7 +30,8 @@ local MAX_ICONS = 8                   -- 얻은 템 아이콘 수(넘치면 +N)
 local ICON_SIZE = 20
 local NAME_WIDTH = 118
 local COUNT_WIDTH = 34
--- 줄 배치: 이름 | 선입 아이콘 하나(여럿이면 수를 붙이고 툴팁에 목록) | 득 수 | 얻은 템 아이콘 | +N
+-- 줄 배치: 번호 | 이름 | 선입 아이콘 하나(여럿이면 수를 붙이고 툴팁에 목록) | 득 수 | 얻은 템 아이콘 | +N
+-- (번호와 이름 칸 자리는 view.ROW_NUM_X 등)
 local RESERVE_SIZE = 18
 local RESERVE_RIGHT = NAME_WIDTH + 8 + RESERVE_SIZE
 local COUNT_X = RESERVE_RIGHT + 4
@@ -51,10 +52,11 @@ local view = {
     CELL_W = 188,                     -- (창 폭 416 - 양옆 여백 24 - 사이 16) / 2
     -- 칸 하나: 번호 | 이름 | 선입 아이콘 | 득 | 템 아이콘 2개 | +N (자리는 칸 왼쪽 기준). 2026-12-06 사용자 요청
     -- "이름 왼쪽에 번호도 써줘"로 번호 칸을 넣으면서, 이름 폭(68)은 지키고 템 아이콘을 3개에서 2개로 줄였다(나머지는
-    -- +N). 모의 시험: tests/LootCount/test_member_numbers.py (cell_spans)
-    CELL_NUM_X = 2,
-    CELL_NUM_W = 14,
-    CELL_NAME_X = 18,
+    -- +N). 2026-12-07 번호를 더 잘 보이게(글 11) 하면서 번호 칸을 왼쪽 여백 쪽으로 넓혔다(전에는 번호 2~16, 이름 18~86).
+    -- 이름 폭은 그대로다. 모의 시험: tests/LootCount/test_member_numbers.py (CELL, test_layout_matches_lua)
+    CELL_NUM_X = 0,
+    CELL_NUM_W = 17,
+    CELL_NAME_X = 19,
     CELL_NAME_W = 68,
     CELL_RES_X = 90,
     CELL_COUNT_X = 106,
@@ -63,6 +65,14 @@ local view = {
     CELL_ICON = 14,
     CELL_ICONS = 2,
     CELL_MORE_W = 16,
+    -- 줄(10명까지)의 번호와 이름 칸(줄 왼쪽 기준). 2026-12-07 번호 칸을 왼쪽 여백 쪽으로 넓혔다(전에는 4~20).
+    -- 이름 칸은 그대로다(22~122, 오른쪽 끝은 4 + NAME_WIDTH). 모의 시험: test_member_numbers.py (ROW)
+    ROW_NUM_X = 0,
+    ROW_NUM_W = 20,
+    ROW_NAME_X = 22,
+    ROW_NAME_W = 100,
+    -- 번호 글 색(2026-12-07 사용자 "잘 안 보임": 0.55에서 밝게). 노랑은 0득 칸 표시와 헷갈려서 쓰지 않는다.
+    NUMBER_GRAY = 0.85,
     FOOTER_LINE = 34,                 -- 아래 한 줄(위에 구분선, 요약과 [결과 공지]). 여백 개편 전에는 26
     INSET = 12,                       -- 줄·칸·목록과 아래 줄의 양옆 여백(여백 개편 전에는 8)
     ROWS_TOP = HEADER_HEIGHT + 4,     -- 첫 줄 위치: 칸 이름 줄 아래 구분선(HEADER_HEIGHT - 3)에서 7 띄운다
@@ -874,20 +884,51 @@ local function MemberOf(session, key)
     return member
 end
 
+-- 게임에서 확인하지 않은 값이 실제로 읽히는지 나중에 저장 파일로 볼 수 있게 센다(docs/forever-api.md 규칙).
+function view.CountRead(name, value)
+    if not db then
+        return
+    end
+    local state = issecretvalue and issecretvalue(value) and "secret" or value == nil and "empty" or "plain"
+    local key = name .. "." .. state
+    db.reads = db.reads or {}
+    db.reads[key] = (db.reads[key] or 0) + 1
+end
+
 -- 파티 순서 자리(본 창 기본 정렬, 2026-12-06 사용자 요청 "정렬 기본을 파티 순서와 맞춰줘"): 5인은 GroupUnits
 -- 차례(나, 파티1~4). 공격대는 공격대 창처럼 파티(1~8) 차례로, 같은 파티 안은 공격대 번호 차례(파티 x 100 + 번호).
 -- 파티 번호는 GetRaidRosterInfo의 셋째 값이다(EllesmereUI가 포에버에서 쓴다). 못 읽으면 GroupUnits 차례.
+-- 게임에서 확인하지 않은 값이라 읽힌 횟수를 센다(LootCountDB.reads["raidGroup.plain|secret|empty"]).
 -- 모의 시험: tests/LootCount/test_member_sort.py (roster_slot)
 function view.RosterSlot(unit, position)
     local index = tonumber(unit:match("^raid(%d+)$"))
     if index and GetRaidRosterInfo then
         local _, _, subgroup = GetRaidRosterInfo(index)
+        view.CountRead("raidGroup", subgroup)
         subgroup = Plain(subgroup)
         if type(subgroup) == "number" then
             return subgroup * 100 + index
         end
     end
     return position
+end
+
+-- 사람 번호(2026-12-07 사용자 요청 "항상 숫자는 파티 기준 숫자여야되. (득 순서로 해도)"): 지금 그룹의 자리 번호.
+-- seats는 그룹 차례로 놓인 { key, slot } 목록이다(slot: view.RosterSlot 값, 파티 = slot / 100 내림, 0이면 파티 없음).
+-- 파티가 있으면 (파티 - 1) x 5 + 파티 안 차례(룰북의 "/주사위 N"과 같다, 덜 찬 파티는 번호가 건너뛴다), 없으면
+-- (5인, 테스트) 차례다. key가 없는 자리(이름 못 읽음)도 센다. 돌려주는 값: 키 -> 번호.
+-- 공격대에서 파티 번호를 못 읽은 자리가 있으면 PresentKeys가 이 함수를 부르지 않는다(번호를 비운다).
+-- 설계: docs/LootCount/plans/2026-12-07-member-numbers-design.md, 모의 시험: test_member_numbers.py (seat_numbers)
+function view.SeatNumbers(seats)
+    local numbers, filled = {}, {}
+    for _, seat in ipairs(seats) do
+        local group = math.floor(seat.slot / 100)
+        filled[group] = (filled[group] or 0) + 1
+        if seat.key then
+            numbers[seat.key] = group > 0 and (group - 1) * 5 + filled[group] or filled[group]
+        end
+    end
+    return numbers
 end
 
 local function UpdateRoster(session)
@@ -1481,32 +1522,60 @@ local function ViewedSession()
     return db.history[viewIndex]
 end
 
--- 지금 그룹에 있는 사람. 그룹이 아니면 nil(아무도 흐리게 하지 않는다).
+-- 지금 그룹에 있는 사람: 키 -> 지금 자리(view.RosterSlot). 둘째 값은 키 -> 번호(view.SeatNumbers).
+-- 그룹이 아니면 nil(아무도 흐리게 하지 않고 번호도 없다). 공격대에서 파티 번호를 하나라도 못 읽으면(자리가 100 아래)
+-- 번호는 nil이다. 공장이 번호를 보고 템을 넘기므로 그럴듯한 틀린 번호보다 빈칸이 낫다.
+-- 모의 시험: test_member_numbers.py (present_keys)
 local function PresentKeys()
     if not IsInGroup() then
         return nil
     end
-    local present = {}
-    for _, unit in ipairs(GroupUnits()) do
-        local key = UnitExists(unit) and KeyOf(UnitName(unit))
+    local present, seats, unread = {}, {}, false
+    local raid = IsInRaid()
+    for position, unit in ipairs(GroupUnits()) do
+        local key = UnitExists(unit) and KeyOf(UnitName(unit)) or nil
+        local slot = view.RosterSlot(unit, position)
+        unread = unread or (raid and slot < 100)
+        table.insert(seats, { key = key, slot = slot })
         if key then
-            present[key] = true
+            present[key] = slot
         end
     end
-    return present
+    return present, not unread and view.SeatNumbers(seats) or nil
 end
 
 local function BuildRows(session)
     local list, byKey = {}, {}
-    local present = viewIndex == 0 and not session.test and PresentKeys() or nil
+    -- 번호(entry.number)와 지금 자리(entry.slot)는 지금 기록 화면에서 지금 그룹과 맞춘다(나간 사람, 지난 기록, 그룹이
+    -- 아닐 때는 번호 없음). 다음 판 화면(지금 그룹 + 선입한 사람)은 번호만 맞추고 예전처럼 아무도 흐리게 하지 않는다.
+    -- 테스트는 나가지 않은 가짜 파티원을 들어온 자리 차례로 센다. 모의 시험: test_member_numbers.py (build_rows)
+    local present, numbers
+    if session.test then
+        local seats = {}
+        for key, member in pairs(session.members) do
+            if not member.absent and member.slot then
+                table.insert(seats, { key = key, slot = member.slot })
+            end
+        end
+        table.sort(seats, function(a, b)
+            return a.slot < b.slot
+        end)
+        numbers = view.SeatNumbers(seats)
+    elseif viewIndex == 0 then
+        present, numbers = PresentKeys()
+    elseif viewIndex == -1 then
+        numbers = select(2, PresentKeys())
+    end
     local function Add(key, member)
-        local here
+        local here, slot
         if session.test then
             here = not member.absent       -- 테스트의 가짜 파티원은 그룹 대신 이 표시로 나간 사람을 흉내 낸다
         else
-            here = not present or present[key] == true
+            slot = present and present[key]
+            here = not present or slot ~= nil
         end
-        local entry = { key = key, member = member, items = {}, count = 0, present = here, claims = {}, claimList = {} }
+        local entry = { key = key, member = member, items = {}, count = 0, present = here, slot = slot,
+            number = numbers and numbers[key], claims = {}, claimList = {} }
         byKey[key] = entry
         table.insert(list, entry)
         return entry
@@ -1530,8 +1599,9 @@ local function BuildRows(session)
         end
     end
     -- 정렬(2026-12-06): 기본(db.memberSort "party")은 파티 순서. 지금 그룹에 있는 사람이 먼저이고, 그 안은 파티
-    -- 순서 자리(member.slot, UpdateRoster)이며, 자리를 모르는 사람(예전 기록)은 뒤다. "count"는 예전처럼 득이 적은
-    -- 순(저득주 판단용, 본 창 … 메뉴에서 고른다). 같으면 이름 순. 모의 시험: tests/LootCount/test_member_sort.py
+    -- 순서 자리이며, 자리를 모르는 사람(예전 기록)은 뒤다. 자리는 지금 그룹에 있으면 지금 자리(entry.slot, 2026-12-07:
+    -- 던전 밖에서 파티를 옮겨도 번호 차례와 맞게), 아니면 적어 둔 자리(member.slot, UpdateRoster)다. "count"는 예전처럼
+    -- 득이 적은 순(저득주 판단용, 본 창 … 메뉴에서 고른다). 같으면 이름 순. 모의 시험: tests/LootCount/test_member_sort.py
     local byCount = db.memberSort == "count"
     table.sort(list, function(a, b)
         if heldOrder then
@@ -1548,7 +1618,7 @@ local function BuildRows(session)
             if a.present ~= b.present then
                 return a.present
             end
-            local slotA, slotB = a.member.slot or math.huge, b.member.slot or math.huge
+            local slotA, slotB = a.slot or a.member.slot or math.huge, b.slot or b.member.slot or math.huge
             if slotA ~= slotB then
                 return slotA < slotB
             end
@@ -2288,14 +2358,15 @@ local function NewRow(index)
     row.stripe = row:CreateTexture(nil, "BACKGROUND")
     row.stripe:SetAllPoints()
     row.stripe:SetColorTexture(1, 1, 1, 0.04)
-    -- 번호(2026-12-06): 이름 칸(NAME_WIDTH)의 왼쪽 18을 쓴다. 다른 칸은 제자리다. Refresh가 정렬된 차례를 쓴다.
-    row.number = NewText(row, 11, 0.55, 0.55, 0.55)
-    row.number:SetPoint("LEFT", row, "LEFT", 4, 0)
-    row.number:SetWidth(16)
+    -- 번호(2026-12-06, 2026-12-07 파티 자리 번호로): 이름 칸 왼쪽. FillRow가 entry.number(지금 그룹의 자리 번호)를 쓴다.
+    -- 12-07 "잘 안 보임"으로 밝고 한 단계 크게(11에서 12) 하고, 칸은 왼쪽 여백 쪽으로 넓혔다(이름 칸은 그대로).
+    row.number = NewText(row, 12, view.NUMBER_GRAY, view.NUMBER_GRAY, view.NUMBER_GRAY)
+    row.number:SetPoint("LEFT", row, "LEFT", view.ROW_NUM_X, 0)
+    row.number:SetWidth(view.ROW_NUM_W)
     row.number:SetJustifyH("RIGHT")
     row.name = NewText(row, 13)
-    row.name:SetPoint("LEFT", row, "LEFT", 4 + 18, 0)
-    row.name:SetWidth(NAME_WIDTH - 18)
+    row.name:SetPoint("LEFT", row, "LEFT", view.ROW_NAME_X, 0)
+    row.name:SetWidth(view.ROW_NAME_W)
     row.count = NewText(row, 13)
     row.count:SetPoint("LEFT", row, "LEFT", COUNT_X, 0)
     row.count:SetWidth(COUNT_WIDTH)
@@ -2354,6 +2425,7 @@ local function FillRow(row, entry, index, session, split)
         row.stripe:SetColorTexture(1, 1, 1, 0.04)
         row.stripe:SetShown(index % 2 == 0)
     end
+    row.number:SetText(entry.number or "")      -- 지금 그룹의 자리 번호(없으면 빈칸, BuildRows)
     row.name:SetText(ColoredName(entry.member, entry.key))
     row.name:SetAlpha(entry.present and 1 or 0.45)
     row.count:SetText(view.CountText(entry, session, flagged))
@@ -2470,7 +2542,7 @@ function view.FillReserve(reserveIcon, reserves)
     reserveIcon:Show()
 end
 
--- 격자 칸 하나(11명부터): 이름 | 선입 아이콘 | 득 | 템 아이콘 3개 | +N. 마우스·클릭 동작은 줄과 같다
+-- 격자 칸 하나(11명부터): 번호 | 이름 | 선입 아이콘 | 득 | 템 아이콘 2개 | +N. 마우스·클릭 동작은 줄과 같다
 -- (올리면 그 사람의 템과 선입, 우클릭은 사람 메뉴, 아이콘 클릭은 1득·0득 바꾸기, 아이콘 우클릭은 템 메뉴).
 -- index 1~20은 왼쪽 칸, 21~40은 오른쪽 칸. 처음 쓸 때 만든다.
 function view.NewCell(index)
@@ -2482,7 +2554,8 @@ function view.NewCell(index)
         -view.ROWS_TOP - (cell.line - 1) * view.GRID_ROW)
     cell.back = cell:CreateTexture(nil, "BACKGROUND")
     cell.back:SetAllPoints()
-    cell.number = NewText(cell, 10, 0.55, 0.55, 0.55)      -- 정렬된 차례(view.FillGrid가 쓴다)
+    -- 지금 그룹의 자리 번호(view.FillCell이 쓴다). 2026-12-07 밝고 한 단계 크게(10에서 11).
+    cell.number = NewText(cell, 11, view.NUMBER_GRAY, view.NUMBER_GRAY, view.NUMBER_GRAY)
     cell.number:SetPoint("LEFT", cell, "LEFT", view.CELL_NUM_X, 0)
     cell.number:SetWidth(view.CELL_NUM_W)
     cell.number:SetJustifyH("RIGHT")
@@ -2525,7 +2598,7 @@ function view.NewCell(index)
     return cell
 end
 
--- 칸의 템 아이콘: 3개까지, 넘치면 +N. 표시는 선입("선") > 도안("도") > 차비("차", 게임 주사위 기록이
+-- 칸의 템 아이콘: 2개까지(view.CELL_ICONS), 넘치면 +N. 표시는 선입("선") > 도안("도") > 차비("차", 게임 주사위 기록이
 -- 있을 때). 흐린 아이콘은 득으로 안 세는 템(선입·도안)이다(줄과 같다).
 function view.FillIcons(cell, entry, session, split)
     local items = entry.items
@@ -2553,6 +2626,7 @@ function view.FillCell(cell, entry, session, split)
     else
         cell.back:SetColorTexture(1, 1, 1, cell.line % 2 == 0 and 0.04 or 0)
     end
+    cell.number:SetText(entry.number or "")     -- 지금 그룹의 자리 번호(없으면 빈칸, BuildRows)
     cell.name:SetText(ColoredName(entry.member, entry.key))
     cell.name:SetAlpha(entry.present and 1 or 0.45)
     cell.count:SetText(view.CountText(entry, session, flagged))
@@ -2594,8 +2668,6 @@ function view.FillGrid(list, session, split)
             cell = cell or view.NewCell(index)
             view.cells[index] = cell
             view.FillCell(cell, entry, session, split)
-            -- 번호: 목록에서의 차례(모의: grid_position)
-            cell.number:SetText((index > view.GRID_ROWS and total or 0) + scrollOffset + line)
         elseif cell then
             cell.entry = nil
             cell:Hide()
@@ -3396,7 +3468,6 @@ Refresh = function()
             local entry = list[index + scrollOffset]
             if index <= shown and entry then
                 FillRow(row, entry, index, session, split)
-                row.number:SetText(index + scrollOffset)      -- 번호: 목록에서의 차례(모의: row_position)
                 row:Show()
             else
                 row.entry = nil
@@ -4079,7 +4150,10 @@ local function RunTest(raid)
             local member = MemberOf(session, key)
             NoteName(member, name)
             slot = slot + 1
-            member.class, member.absent, member.slot = class, absent, slot   -- 파티 순서: 들어온 차례
+            -- 파티 순서: 들어온 차례. 공격대 테스트는 5명씩 파티로 나눠(2026-12-07) 번호가 실제 공격대처럼 매겨진다
+            -- (나간 가짜 파티원이 있는 4파티는 16~19, 5파티는 21부터). 모의 시험: test_member_numbers.py (fake_slot)
+            member.class, member.absent = class, absent
+            member.slot = raid and math.ceil(slot / 5) * 100 + slot or slot
         end
     end
     local _, myClass = UnitClass("player")

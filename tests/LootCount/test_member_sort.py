@@ -22,7 +22,8 @@ def roster_slot(unit, position, subgroup):
 
 def sort_rows(rows, mode, held=None):
     """BuildRows의 비교: 붙잡은 차례(heldOrder)가 먼저. mode "count"는 득 적은 순(예전), 그 밖(기본 "party")은
-    지금 그룹에 있는 사람 먼저, 그 안은 파티 순서(자리를 모르면 뒤). 같으면 이름, 키 순."""
+    지금 그룹에 있는 사람 먼저, 그 안은 파티 순서(자리를 모르면 뒤). 같으면 이름, 키 순.
+    자리(2026-12-07)는 지금 그룹에 있으면 지금 자리(live, PresentKeys), 아니면 적어 둔 자리(slot, UpdateRoster)다."""
     def key(e):
         parts = []
         if held:
@@ -31,14 +32,15 @@ def sort_rows(rows, mode, held=None):
             parts.append(e["count"])
         else:
             parts.append(0 if e["present"] else 1)
-            parts.append(e["slot"] if e["slot"] is not None else math.inf)
+            slot = e["live"] if e["live"] is not None else e["slot"]
+            parts.append(slot if slot is not None else math.inf)
         parts += [e["name"], e["key"]]
         return tuple(parts)
     return sorted(rows, key=key)
 
 
-def row(key, count=0, present=True, slot=None, name=None):
-    return {"key": key, "count": count, "present": present, "slot": slot, "name": name or key}
+def row(key, count=0, present=True, slot=None, name=None, live=None):
+    return {"key": key, "count": count, "present": present, "slot": slot, "name": name or key, "live": live}
 
 
 def keys(rows):
@@ -60,6 +62,12 @@ def test_party_order_puts_leavers_last():
 def test_party_order_without_slot_falls_back_to_name():
     rows = [row("Mirela"), row("Bram", slot=5), row("Arden")]
     assert keys(sort_rows(rows, "party")) == ["Bram", "Arden", "Mirela"], "자리를 모르는 사람(예전 기록)은 뒤에 이름 순"
+
+
+def test_party_order_uses_the_live_seat():
+    # 던전 밖에서 공장이 Arden을 2파티로 옮겼다: 적어 둔 자리(101)는 그대로지만 지금 자리는 202다.
+    rows = [row("Arden", slot=101, live=202), row("Bram", slot=102, live=101), row("Cato", slot=103, present=False)]
+    assert keys(sort_rows(rows, "party")) == ["Bram", "Arden", "Cato"], "지금 그룹에 있으면 지금 자리로 정렬한다"
 
 
 def test_count_order_is_the_old_sort():

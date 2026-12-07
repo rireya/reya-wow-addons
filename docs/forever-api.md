@@ -40,6 +40,7 @@
 - `UnitName(unit)`은 성을 두 번째 값으로 돌려준다. `name .. "-" .. realm`처럼 붙이면 "이름-성"이 된다. (확인)
 - 출처마다 구분자가 다르므로, 이름을 맞출 때는 구분자를 하나로 통일한다.
 - WTF 캐릭터 폴더 이름은 "이름-성"이다.
+- `GetRaidRosterInfo(index)`의 셋째 값(파티 번호 1~8)은 EllesmereUI가 포에버에서 쓴다. (코드) Loot Ledger가 본 창의 파티 순서와 번호에 쓰고, 읽힌 횟수를 `LootCountDB.reads`의 `raidGroup.plain/secret/empty`로 센다(2026-12-07).
 - 던전 안에서는 파티원 마나(`UnitPowerPercent`)가 전투 밖에서도 숨김 값이다. 그래서 `SetFormattedText("%d%%", UnitPowerPercent(unit, 0, true, CurveConstants.ScaleTo100))`와 색 곡선(`C_CurveUtil`)으로 보여 준다. (확인)
 
 ## 전리품과 주사위
