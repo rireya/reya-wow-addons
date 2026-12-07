@@ -73,7 +73,7 @@ local EN = {
     SETTINGS_PO_NAME = "Payout",
     SETTINGS_PO_ABOUT = "Records trades with this record's players\nand splits the gold taken by headcount.",
     SETTINGS_PO_NOTIFY = "Show a chat line after each recorded trade",
-    SETTINGS_PO_NOTES = "Only trades with players in the current record,\nup to 4 hours after its last activity, are kept.",
+    SETTINGS_PO_NOTES = "Only trades with players in a record, up to 4 hours\nafter its last activity, are kept. Late settlement of\nthe last run (late gold, payouts) goes to that record.",
     SETTINGS_PO_RESET = "Reset window position",
 }
 local KO = {
@@ -120,7 +120,7 @@ local KO = {
     SETTINGS_PO_NAME = "정산",
     SETTINGS_PO_ABOUT = "이 판 사람과 한 거래를 기록해,\n받은 골드를 인원으로 나눕니다.",
     SETTINGS_PO_NOTIFY = "거래가 기록되면 채팅창에 한 줄 보이기",
-    SETTINGS_PO_NOTES = "지금 기록에 있는 사람과, 기록의 마지막 활동 뒤\n4시간 안에 한 거래만 남깁니다.",
+    SETTINGS_PO_NOTES = "기록에 있는 사람과, 기록의 마지막 활동 뒤\n4시간 안에 한 거래만 남깁니다.\n지난 판 정산(늦게 낸 골드, 분배금)은 지난 기록에 붙습니다.",
     SETTINGS_PO_RESET = "창 위치 처음으로",
 }
 for key, value in pairs(EN) do
@@ -651,7 +651,7 @@ RefreshWindow = function()
     local session = Shown()
     ui.session = session
     local trades = session and session.trades or {}
-    local name = session and session.mapName
+    local name = session and not session.upcoming and (session.mapName or L.beforeDungeon)
     ui.title:SetText(name and (L.PO_TITLE .. " · " .. name) or L.PO_TITLE)
 
     -- 최신 거래가 맨 위

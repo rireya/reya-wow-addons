@@ -101,7 +101,7 @@ local EN = {
     recordReset = "instance reset, started a new record",
     recordCleared = "cleared the wins, loot rolls and trades",
     twinsDropped = "Removed %d empty records left by earlier resets.",
-    recordNextDungeon = "New record started; it begins in the next dungeon.",
+    recordGroupFormed = "group formed, started a new record",
     claimsAttached = "Saved reserves added to this record: %d",
     noticeWon = "%s won #%d: %s",
     noticeReserved = "%s got a reserved item: %s |cff8f8f8f(not counted)|r",
@@ -136,6 +136,7 @@ local EN = {
     recordDeleted = "Deleted the record: %s",
     nextClaimsDeleted = "Cleared the next-run reserves.",
     testNoReset = "Can't reset during the test (closing the window ends it)",
+    testNoNewRecord = "Can't start a new record during the test (closing the window ends it)",
     pickWhoFirst = "First choose whose reserve it is.",
     settingsInCombat = "Can't open from here during combat. Use /lootledger.",
     positionReset = "Moved the window back to its default position.",
@@ -220,11 +221,12 @@ local EN = {
     tipReserves = { "Reserves", "Write down who reserved which item.", "When that player gets it, it is not counted." },
     btnPayout = "Payout",
     tipPayout = { "Payout", "Splits the gold from this record's trades", "per player and per party." },
-    tipMore = { "More", "Sort the list, reset the current record,", "delete the record shown, or open another window." },
+    tipMore = { "More", "Sort the list, start a new record (outside dungeons),", "reset the current record, delete the record shown,", "or open another window." },
     menuSortTitle = "Sort",
     menuSort_party = "Group order",
     menuSort_count = "Fewest items first",
     menuResetRecord = "Reset the current record",
+    menuNewRecord = "Start a new record",
     menuDeleteRecord = "Delete the record shown",
     menuWindows = "Open window",
     footerSummary = "%d won · |cffffd100%d with no loot|r",
@@ -281,7 +283,7 @@ local EN = {
 
     -- 선입 칸
     thisRun = "This run",
-    nextRun = "Next run  ·  added when you enter a dungeon",
+    nextRun = "Next run  ·  added at a new record or dungeon entry",
     nextRunTitle = "Next run",
     noReserve = "No reserve",
     noReserveN = "No reserve (%d)",
@@ -387,7 +389,7 @@ local KO = {
     recordReset = "초기화되어 새로 시작합니다",
     recordCleared = "득, 전리품 주사위, 거래를 지웠습니다",
     twinsDropped = "예전 초기화로 생긴 빈 기록 %d개를 지웠습니다.",
-    recordNextDungeon = "새 기록을 시작합니다. 다음에 들어가는 던전부터 기록합니다.",
+    recordGroupFormed = "그룹이 모여 새 판을 시작합니다",
     claimsAttached = "적어 둔 선입 %d건을 이번 기록에 붙였습니다.",
     noticeWon = "%s %d득: %s",
     noticeReserved = "%s 선입: %s |cff8f8f8f(득 아님)|r",
@@ -422,6 +424,7 @@ local KO = {
     recordDeleted = "기록을 지웠습니다: %s",
     nextClaimsDeleted = "다음 판 선입을 모두 지웠습니다.",
     testNoReset = "테스트 중에는 초기화할 수 없습니다 (창을 닫으면 테스트가 끝남)",
+    testNoNewRecord = "테스트 중에는 새 판을 시작할 수 없습니다 (창을 닫으면 테스트가 끝남)",
     pickWhoFirst = "누구의 선입인지 먼저 골라 주세요.",
     settingsInCombat = "전투 중에는 여기서 열 수 없습니다. /득 으로 열어 주세요.",
     positionReset = "창을 처음 자리로 옮겼습니다.",
@@ -506,11 +509,12 @@ local KO = {
     tipReserves = { "선입", "누가 어떤 템을 선입했는지 적어 둡니다.", "그 사람이 그 템을 얻으면 자동으로 득에서 뺍니다." },
     btnPayout = "정산",
     tipPayout = { "정산", "이 기록 사람들과 한 거래로", "1인당·파티당 골드를 셈합니다." },
-    tipMore = { "더 보기", "목록 정렬, 지금 기록 초기화,", "보는 기록 삭제, 다른 창 열기" },
+    tipMore = { "더 보기", "목록 정렬, 새 판 시작(던전 밖),", "지금 기록 초기화, 보는 기록 삭제, 다른 창 열기" },
     menuSortTitle = "정렬",
     menuSort_party = "파티 순서",
     menuSort_count = "득 적은 순",
     menuResetRecord = "지금 기록 초기화",
+    menuNewRecord = "새 판 시작",
     menuDeleteRecord = "보는 기록 삭제",
     menuWindows = "창 열기",
     footerSummary = "득 %d개 · |cffffd100무득 %d명|r",
@@ -567,7 +571,7 @@ local KO = {
 
     -- 선입 칸
     thisRun = "이번 판",
-    nextRun = "다음 판  ·  던전에 들어가면 붙습니다",
+    nextRun = "다음 판  ·  새 판이나 던전 입장 때 붙습니다",
     nextRunTitle = "다음 판",
     noReserve = "선입 없음",
     noReserveN = "선입 없음 %d명",
@@ -669,7 +673,7 @@ BINDING_NAME_LOOTCOUNT_TOGGLE = string.format(L.bindingToggle, TITLE)
 
 local db
 local patterns
-local viewIndex = 0                   -- -1: 다음 판(던전 밖에서 적은 선입), 0: 지금 기록, 1 이상: 이전 기록
+local viewIndex = 0                   -- -1: 다음 판(다음 판 선입), 0: 지금 기록, 1 이상: 이전 기록
 local scrollOffset = 0
 local copyCheckPending = false        -- 던전에 들어온 뒤 처음 보는 몹으로 인스턴스를 확인할 차례
 local frame
@@ -893,6 +897,14 @@ function view.CountRead(name, value)
     local key = name .. "." .. state
     db.reads = db.reads or {}
     db.reads[key] = (db.reads[key] or 0) + 1
+end
+
+-- 일이 몇 번 있었는지 센다(저장 파일 reads에서 본다). 게임에서 돌려 보지 않은 갈래가 실제로 도는지 보려는 것이다.
+function view.CountEvent(name)
+    if db then
+        db.reads = db.reads or {}
+        db.reads[name] = (db.reads[name] or 0) + 1
+    end
 end
 
 -- 파티 순서 자리(본 창 기본 정렬, 2026-12-06 사용자 요청 "정렬 기본을 파티 순서와 맞춰줘"): 5인은 GroupUnits
@@ -1166,7 +1178,8 @@ end
 
 -------------------------------------------------------------------------------
 -- 선입. claim = { owner(이름 열쇠), name, class, link, id, note, at, done(그 사람이 얻음) }
--- 기록마다 session.claims에 두고, 던전 밖에서 적은 것은 db.nextClaims에 두었다가 다음 판에 붙인다.
+-- 기록마다 session.claims에 둔다. 본 창 "다음 판" 쪽에서 적은 것은 db.nextClaims에 두었다가 새 판이 시작되거나
+-- (던전 전 판 포함) 던전에 들어갈 때 그 기록에 붙인다.
 -------------------------------------------------------------------------------
 local NOTE_ICON = "Interface\\Icons\\INV_Misc_Note_01"
 
@@ -1183,7 +1196,7 @@ local function ClaimIcon(claim)
     return NOTE_ICON
 end
 
--- 던전 밖에서 적어 둔 다음 판 선입을 이 기록으로 옮긴다.
+-- "다음 판" 쪽에 적어 둔 선입을 이 기록으로 옮긴다(새 판이 시작되거나 던전에 들어갈 때).
 local function AttachNextClaims(session)
     local count = #db.nextClaims
     if count == 0 or not session then
@@ -1235,9 +1248,100 @@ local function RemoveClaim(session, claims, claim)
     end
 end
 
+-------------------------------------------------------------------------------
+-- 모집 중에 쓰는 판(2026-12-07 사용자 요청 "흐름상 이미 파티 하고 모집할 때 작성해야 하거든?"): 던전 밖에서
+-- 그룹이 모이면(또는 … 메뉴 "새 판 시작") "던전 전" 판(map 없음)을 시작한다. 모집 중의 선입·골팟·거래·명단은
+-- 그 판에 적히고, 던전에 들어가면 CheckInstance가 그 판에 던전을 붙인다.
+-- 설계: docs/LootCount/plans/2026-12-07-recruit-record-design.md, 모의 시험: tests/LootCount/test_recruit_record.py
+-------------------------------------------------------------------------------
+view.SETTLE_SECONDS = 10          -- 로딩 화면 뒤 이만큼은 그룹이 모인 것으로 보지 않는다(그룹 정보가 늦게 올 수 있다)
+
+-- 혼자였다가 그룹이 됐을 때 새 판을 시작할지. same은 붙일 수 있는 던전 전 판이 지금 그룹의 판인지(view.SameGroup),
+-- complete는 그룹 이름을 다 읽었는지. 로딩 화면 뒤 10초 안(settled가 아님)에는 그룹 정보가 늦게 와서 모인 것처럼 보일
+-- 수 있으므로, 이름을 다 읽었고 던전 전 판이 다른 그룹의 것일 때만 시작한다(그 판을 다른 그룹이 가져가지 않게).
+function view.StartOnForm(settled, attachable, same, complete)
+    if settled then
+        return not (attachable and same)
+    end
+    return attachable and complete and not same
+end
+
+-- 쉰 지 4시간 안의 "던전 전" 판인지. 던전에 들어가면 이 판에 던전을 붙이고, 그룹이 다시 모여도 새 판 대신 이 판을 쓴다.
+function view.Attachable(session, now)
+    return session ~= nil and session.map == nil and now - (session.lastActive or 0) <= STALE_SECONDS
+end
+
+-- 득, 선입, 거래, 주사위, 골팟 표시, 정산 입력이 하나도 없는 판(명단은 보지 않는다).
+function view.IsEmptyRecord(session)
+    return #(session.items or {}) == 0 and #(session.claims or {}) == 0 and #(session.trades or {}) == 0
+        and #(session.rolls or {}) == 0 and session.mode == nil and session.payout == nil
+end
+
+-- 새 판이 생길 때 지금 판을 이전 기록에 남길지. "던전 전" 판은 비어 있지 않을 때만(명단만 있으면 버린다),
+-- 던전 기록은 예전처럼 득이나 사람이 있을 때.
+function view.KeepRecord(old)
+    if not old then
+        return false
+    end
+    if old.map == nil then
+        return not view.IsEmptyRecord(old)
+    end
+    return #old.items > 0 or next(old.members) ~= nil
+end
+
+-- 지금 그룹에 있는 사람 키(키 -> true, 혼자면 나만)와, 모두의 이름을 읽었는지. 공격대로 바꾸는 중이거나
+-- 이름이 아직 "알 수 없음"이면 빠진 사람이 있다(그때는 나간 사람을 빼거나 다른 그룹으로 보지 않는다).
+function view.GroupKeys()
+    local keys, complete = {}, true
+    for _, unit in ipairs(GroupUnits()) do
+        local key = UnitExists(unit) and KeyOf(UnitName(unit)) or nil
+        if key then
+            keys[key] = true
+        else
+            complete = false
+        end
+    end
+    return keys, complete
+end
+
+-- 다시 모인 그룹이 이 던전 전 판의 그룹인지(코드 검토 뒤 2026-12-07). 판에 나 말고 아무도 없으면(혼자 "새 판 시작"으로
+-- 미리 만든 판) 같은 그룹으로 보고, 있으면 그중 한 사람이라도 지금 그룹에 있어야 한다. 다른 그룹이면 새 판을 시작한다.
+function view.SameGroup(session, present, me)
+    local others = false
+    for key in pairs(session.members or {}) do
+        if key ~= me then
+            if present[key] then
+                return true
+            end
+            others = true
+        end
+    end
+    return not others
+end
+
+-- 던전 전 판에서 그룹을 떠났고 득·선입·거래가 없는 사람을 뺀다(모집 중에 들렀다 나간 사람이 명단에 남지 않게).
+-- 본 창 사람 메뉴 "명단에서 빼기"의 조건(득·선입 없음)에 거래를 더했다(거래는 그 판 사람이어야 붙는다).
+function view.PruneDeparted(session, present)
+    local keep = {}
+    for _, item in ipairs(session.items or {}) do
+        keep[item.owner or ""] = true
+    end
+    for _, claim in ipairs(session.claims or {}) do
+        keep[claim.owner or ""] = true
+    end
+    for _, trade in ipairs(session.trades or {}) do
+        keep[trade.who or ""] = true
+    end
+    for key in pairs(session.members) do
+        if not present[key] and not keep[key] then
+            session.members[key] = nil
+        end
+    end
+end
+
 local function StartSession(mapID, name, kind, reason, trigger)
     local old = db.session
-    if old and (#old.items > 0 or next(old.members)) then
+    if view.KeepRecord(old) then
         table.insert(db.history, 1, old)
         while #db.history > HISTORY_SIZE do
             table.remove(db.history)
@@ -1250,13 +1354,11 @@ local function StartSession(mapID, name, kind, reason, trigger)
     }
     viewIndex, scrollOffset = 0, 0
     ReleaseOrder()
-    if mapID then
-        UpdateRoster(db.session)
-        Say((name or "?") .. ": " .. (reason or L.recordNew) .. " |cff8f8f8f(" .. L.slash .. ")|r")
-        AttachNextClaims(db.session)
-    else
-        Say(L.recordNextDungeon)
-    end
+    -- 던전 전 판(mapID 없음)도 지금 그룹으로 명단을 채우고 다음 판 선입을 옮긴다(2026-12-07, 전에는 알리기만 했다).
+    UpdateRoster(db.session)
+    Say((mapID and (name or "?") or L.beforeDungeon) .. ": " .. (reason or L.recordNew)
+        .. " |cff8f8f8f(" .. L.slash .. ")|r")
+    AttachNextClaims(db.session)
     Refresh()
     -- 던전 입장(enter)·초기화 판(reset)으로 시작했으면 Entry.lua가 창을 열고 입장 안내를 띄운다.
     if trigger and ns.OnSessionStart then
@@ -1271,12 +1373,14 @@ local function CheckInstance()
         return
     end
     local session = db.session
-    if session and session.map == nil then
+    -- 던전 전 판(모집 중에 쓴 판)은 4시간 안이면 이 던전에 붙인다. 오래된 판이면 아래에서 새로 시작한다.
+    if session and session.map == nil and view.Attachable(session, time()) then
         session.map, session.mapName, session.kind = mapID, name, kind
         session.lastActive = time()
         UpdateRoster(session)
         Say((name or "?") .. ": " .. L.recordStart .. " |cff8f8f8f(" .. L.slash .. ")|r")
         AttachNextClaims(session)
+        view.CountEvent("recruit.attached")
         if ns.OnSessionStart then
             ns.OnSessionStart(nil, "attach")
         end
@@ -1290,6 +1394,64 @@ local function CheckInstance()
             AttachNextClaims(session)
         end
     end
+end
+
+-- 모집하는 그룹(home)에 있는지. 전장처럼 자동으로 묶이는 인스턴스 그룹은 모집이 아니라서 뺀다.
+function view.InHomeGroup()
+    return IsInGroup(LE_PARTY_CATEGORY_HOME) == true
+end
+
+-- 로딩 화면(PLAYER_ENTERING_WORLD)마다 지금 그룹 상태를 적고, 10초 동안은 그룹이 모인 것으로 보지 않는다.
+-- 접속과 /reload 직후에는 그룹 정보가 늦게 와서 "혼자 → 그룹"처럼 보일 수 있다.
+function view.SettleGroup()
+    view.wasInGroup = view.InHomeGroup()
+    view.settleAt = GetTime() + view.SETTLE_SECONDS
+end
+
+-- GROUP_ROSTER_UPDATE(CheckInstance 다음). 인스턴스(던전, 전장) 안이면 하지 않는다.
+-- 던전 밖에서 그룹이 모이면 새 "던전 전" 판을 시작한다(view.StartOnForm). 쉰 지 4시간 안의 던전 전 판이 있고 모인
+-- 그룹이 그 판의 그룹이면(view.SameGroup) 그 판을 쓴다. 그 밖에는 붙일 수 있는 던전 전 판(view.Attachable)의 명단을
+-- 지금 그룹에 맞추고(이름을 다 읽었으면 나간 사람 빼기) 마지막 활동 시각을 갱신한다(Trades.lua가 거래를 붙이는 기준).
+-- 오래된 판은 건드리지 않는다.
+function view.OnGroupChanged()
+    local inGroup = view.InHomeGroup()
+    local was = view.wasInGroup
+    view.wasInGroup = inGroup
+    if IsInInstance() then
+        return
+    end
+    local now = time()
+    local session = db.session
+    local attachable = view.Attachable(session, now)
+    local settled = GetTime() >= (view.settleAt or 0)
+    local present, complete = view.GroupKeys()
+    if was == false and inGroup then
+        local same = attachable and view.SameGroup(session, present, KeyOf(UnitName("player")))
+        if view.StartOnForm(settled, attachable, same, complete) then
+            view.CountEvent(settled and "recruit.started" or "recruit.otherGroup")
+            StartSession(nil, nil, nil, L.recordGroupFormed)
+            return
+        end
+        -- 같은 그룹이라 그 판을 씀, 또는 로딩 직후라 시작하지 않음(게임에서 얼마나 생기는지 본다)
+        view.CountEvent(settled and "recruit.reused" or "recruit.settling")
+    end
+    if inGroup and attachable then
+        UpdateRoster(session)
+        if complete then
+            view.PruneDeparted(session, present)
+        end
+        session.lastActive = now
+    end
+end
+
+-- … 메뉴 "새 판 시작"(던전 밖에서만 보인다): 그룹이 이어진 채로 다음 판을 모집할 때. 지난 판은 이전 기록으로 간다.
+function view.NewRecord()
+    if testSession then
+        Say(L.testNoNewRecord)
+        return
+    end
+    view.CountEvent("recruit.manual")
+    StartSession(nil, nil, nil, L.recordNew)
 end
 
 -- 5인 던전은 들어온 뒤 처음 보는 몹 GUID의 서버·구역 번호로 인스턴스를 확인해, 초기화 뒤 다시 도는
@@ -1487,8 +1649,8 @@ end
 -------------------------------------------------------------------------------
 -- 보기용 목록: 사람마다 득 수와 템. 기본은 파티 순서, … 메뉴에서 득이 적은 순(저득주 판단용)을 고른다(2026-12-06).
 -------------------------------------------------------------------------------
--- 지금 기록의 던전 안에서 그룹으로 도는 중인지(5인 던전은 판 확인이 끝난 뒤). 아니면 선입 칸에 적은
--- 선입은 다음 판 목록(db.nextClaims)에 들어가, 던전에 들어갈 때 새 기록에 붙는다.
+-- 지금 기록의 던전 안에서 그룹으로 도는 중인지(5인 던전은 판 확인이 끝난 뒤). 아니면 다음 판 선입이 있을 때
+-- 본 창이 "다음 판" 쪽을 먼저 보여 준다(HasNextRun).
 local function InRecordedRun()
     local session = db.session
     local mapID = InstanceInfo()
@@ -2739,8 +2901,8 @@ function view.PlaceLabels(grid, split, gold)
     end
 end
 
--- 위쪽 … 메뉴: 지금 기록 초기화, 보는 기록 삭제, 그리고 다른 창 열기(2026-11-23 전에는 초기화·삭제가
--- 위쪽 단추였다). 창 이름은 그 창의 제목 글을 쓴다(다른 파일이 더한 글).
+-- 위쪽 … 메뉴: 목록 정렬, 새 판 시작(던전 밖에서만, 2026-12-07), 지금 기록 초기화, 보는 기록 삭제, 그리고 다른
+-- 창 열기(2026-11-23 전에는 초기화·삭제가 위쪽 단추였다). 창 이름은 그 창의 제목 글을 쓴다(다른 파일이 더한 글).
 function view.OpenMore(owner)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then
         return
@@ -2759,6 +2921,11 @@ function view.OpenMore(owner)
             end)
         end
         root:CreateDivider()
+        if not IsInInstance() then
+            root:CreateButton(L.menuNewRecord, function()   -- 모집 중에 쓰는 새 판(2026-12-07)
+                view.NewRecord()
+            end)
+        end
         root:CreateButton(L.menuResetRecord, function()
             AskNew()
         end)
@@ -3513,7 +3680,7 @@ function LootCount_Toggle()
     if frame:IsShown() then
         frame:Hide()
     else
-        -- 던전 밖에서 적어 둔 다음 판 선입이 있으면 그 쪽부터 보여 준다(< 로 지난 기록).
+        -- 다음 판 선입이 있으면 그 쪽부터 보여 준다(< 로 지난 기록).
         viewIndex, scrollOffset = HasNextRun() and -1 or 0, 0
         frame:Show()
     end
@@ -3528,9 +3695,9 @@ local CLAIM_ROW_HEIGHT = 20
 local CLAIM_MAX_ROWS = 12
 local CLAIM_FOOTER = 44
 
--- 새 선입을 적을 곳과 그 설명. 테스트 중이면 테스트 기록, 이 던전의 기록 안이면 지금 기록,
--- 아니면 다음 판 목록(던전에 들어가면 붙는다). 5인 던전에 막 들어와 초기화된 판인지 아직
--- 모를 때도 다음 판 목록에 두었다가, 확인되면 맞는 기록에 붙인다.
+-- 새 선입을 적을 곳과 그 설명. 테스트 중이면 테스트 기록, 그 밖에는 본 창이 보여 주는 기록(지금 기록,
+-- 이전 기록. 모집 중의 던전 전 판도 지금 기록이다). "다음 판" 쪽이거나 기록이 없으면 다음 판 목록에 두었다가
+-- 새 판이 시작되거나 던전에 들어가면 붙인다.
 local function ClaimTarget()
     if testSession then
         return ClaimsOf(testSession), "|cffff8000" .. L.testTag .. "|r", testSession
@@ -4563,11 +4730,15 @@ events:SetScript("OnEvent", function(self, event, arg)
     elseif not db then
         return
     elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+        if event == "PLAYER_ENTERING_WORLD" then
+            view.SettleGroup()             -- 로딩 직후의 그룹 변화는 모집으로 보지 않는다
+        end
         CheckInstance()
         copyCheckPending = InstanceInfo() ~= nil
         Refresh()
     elseif event == "GROUP_ROSTER_UPDATE" then
         CheckInstance()
+        view.OnGroupChanged()              -- 던전 밖: 그룹이 모이면 새 판, 모집 중에는 명단 갱신(2026-12-07)
         Refresh()
     elseif event == "CHAT_MSG_LOOT" then
         OnLootChat(arg)

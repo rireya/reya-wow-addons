@@ -6,6 +6,7 @@
 -- TRADE_CLOSED 두 번 뒤에 온다. 그래서 닫힌 거래는 2초 동안 문구를 기다린다. 문구를 못 받아도 둘 다
 -- 수락했고 내 골드가 그만큼 바뀌었으면 끝난 거래로 본다(포에버용 Mastercraft도 둘 다 수락을 완료로 본다).
 -- 붙이기: 지금 기록(db.session)에 있는 사람과, 기록의 마지막 활동 뒤 4시간 안에 한 거래만 붙인다.
+-- 지난 판 정산 거래(늦게 낸 골드, 분배금, 지난 판 템 넘기기)는 지난 기록에 붙인다(PickRecord).
 -- 다른 거래(마을에서 물·빵 등)는 남기지 않는다.
 -- 숨김 값(issecretvalue)은 비워 두고, 무엇이 어떻게 읽혔는지 LootCountDB.tradeReads에 센다(포에버 확인용).
 -- LootCount.lua가 ns로 내보낸 함수를 쓴다.
@@ -39,6 +40,7 @@ local EN = {
     TR_LIST_TOTAL = "Total: got %s · gave %s",
     TR_EXCLUDED = "(left out of the payout)",
     TR_MOVED = "record moved",
+    TR_PREVIOUS = "written to the previous record (%s)",
     TR_TEST_API_YES = "Trade window reads: available",
     TR_TEST_API_NO = "Trade window reads: missing %s",
     TR_TEST_RESULT = "Trades: %d recorded, %d skipped (not in this record), %d items moved",
@@ -58,6 +60,7 @@ local KO = {
     TR_LIST_TOTAL = "합계: 받음 %s · 줌 %s",
     TR_EXCLUDED = "(정산에서 뺌)",
     TR_MOVED = "기록 옮김",
+    TR_PREVIOUS = "지난 기록(%s)에 적음",
     TR_TEST_API_YES = "거래창 읽기: 있음",
     TR_TEST_API_NO = "거래창 읽기: 없음 (%s)",
     TR_TEST_RESULT = "거래: %d건 기록, %d건 건너뜀 (기록에 없는 사람), 템 옮김 %d건",
@@ -254,7 +257,79 @@ local function MoveItems(session, entry, seq)
     return moved
 end
 
-local function Attach(session, trade, via)
+-- 이 기록에 거래로 옮길 템이 있는지(내가 준 템이 내 몫으로, 받은 템이 상대 몫으로). 바꾸지 않고 보기만 한다.
+local function HasTradedItem(session, trade, me, key)
+    for _, side in ipairs({ { trade.gaveItems, me }, { trade.gotItems, key } }) do
+        for _, traded in ipairs(side[1] or {}) do
+            local id = ItemID(traded.link)
+            for _, item in ipairs(session.items or {}) do
+                if id and item.id == id and item.owner == side[2] then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+-- 그 사람이 이 기록에서 산 템 값을 아직 안 냈는지: 골드 없이 넘긴 템이 있고, 그 사람에게서 받은 골드가 없다
+-- (본 창 골팟 화면의 빨간 "미납?"과 같은 기준, LootCount.lua view.BoardPrice·view.GoldInfo).
+local function OwesGold(session, key)
+    for _, entry in ipairs(session.trades or {}) do
+        if entry.who == key and not entry.excluded and (entry.got or 0) > 0 then
+            return false
+        end
+    end
+    for _, item in ipairs(session.items or {}) do
+        local sale = item.sale
+        if sale and sale.first and sale.who == key and (sale.gold or 0) == 0 then
+            return true
+        end
+    end
+    return false
+end
+
+-- 거래를 붙일 기록과, 그것이 지난 기록인지(코드 검토 뒤 2026-12-07). 모집 중에 쓰는 판이 생기면서 지난 판을 정산하는
+-- 중에 새 판이 시작될 수 있다(마을에서 새 그룹이 모이거나 "새 판 시작"). 그래서 지난 기록도 본다: 이전 기록 중 던전에
+-- 다녀왔고(map 있음) 4시간 안이며 상대가 그 판 사람인 가장 최근 기록. 그 기록에 붙이는 거래는 이렇다.
+--   지금 기록에 못 붙이는 거래(새 그룹에 없는 사람이 늦게 낸 골드)
+--   지금 기록에 없는 템을 지난 기록에서 옮기는 거래(보관한 템을 넘김)
+--   골드만 오간 거래 중: 지금 기록이 던전 전 판인데 내가 준 골드(던전 전 판에는 나눌 골드가 없으니 지난 판 분배금),
+--   지난 기록에서 산 템 값을 안 낸 사람이 준 골드(그 값. 지금 기록에도 안 낸 값이 있으면 지금 기록)
+-- 그 밖에 두 판 다 있는 사람과의 거래(모집 중 선입 골드 등)는 지금 기록이다.
+-- 모의 시험: tests/LootCount/test_recruit_record.py (pick_record)
+local function PickRecord(db, trade)
+    local current = db and db.session
+    local key = ns.KeyOf(trade.name)
+    local previous
+    for _, record in ipairs(db and db.history or {}) do
+        if record.map ~= nil and CanAttach(record, key) then
+            previous = record
+            break
+        end
+    end
+    if not previous then
+        return current, false
+    end
+    if not CanAttach(current, key) then
+        return previous, true
+    end
+    local me = ns.KeyOf(UnitName("player"))
+    if not HasTradedItem(current, trade, me, key) and HasTradedItem(previous, trade, me, key) then
+        return previous, true
+    end
+    if #trade.gaveItems == 0 and #trade.gotItems == 0 then
+        if current.map == nil and trade.gave > 0 and trade.got == 0 then
+            return previous, true
+        end
+        if trade.got > 0 and trade.gave == 0 and OwesGold(previous, key) and not OwesGold(current, key) then
+            return previous, true
+        end
+    end
+    return current, false
+end
+
+local function Attach(session, trade, via, previous)
     local key = ns.KeyOf(trade.name)
     local ok, why = CanAttach(session, key)
     if not ok then
@@ -276,7 +351,11 @@ local function Attach(session, trade, via)
     entry.moved = moved > 0 and moved or nil
     local db = ns.GetDB()
     if not (db and db.tradeNotify == false) then
-        ns.Say(L.TR_NOTICE:format(TradeText(session, entry)))
+        local text = TradeText(session, entry)
+        if previous then
+            text = text .. " · " .. L.TR_PREVIOUS:format(session.mapName or L.beforeDungeon)
+        end
+        ns.Say(L.TR_NOTICE:format(text))
     end
     if ns.RefreshPayout then
         ns.RefreshPayout()            -- Payout.lua의 정산 창이 열려 있으면 바로 보이게
@@ -293,8 +372,9 @@ local function Record(trade, via)
         return
     end
     local db = ns.GetDB()
-    local ok, why = Attach(db and db.session, trade, via)
-    Count(ok and "attached" or why)
+    local session, previous = PickRecord(db, trade)
+    local ok, why = Attach(session, trade, via, previous)
+    Count(ok and (previous and "attachedPrevious" or "attached") or why)
 end
 
 -------------------------------------------------------------------------------
@@ -493,7 +573,7 @@ local function ListTrades()
         ns.Say(L.TR_NONE)
         return
     end
-    ns.Say(L.TR_LIST_HEAD:format(session.mapName or "?", #trades))
+    ns.Say(L.TR_LIST_HEAD:format(session.mapName or L.beforeDungeon, #trades))
     local got, gave = 0, 0
     for _, entry in ipairs(trades) do
         local line = "    " .. date("%H:%M", entry.at) .. "  " .. TradeText(session, entry)
