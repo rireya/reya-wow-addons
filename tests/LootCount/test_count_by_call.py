@@ -33,8 +33,9 @@ def below_grade(it, s):
 
 def auto_counts(it, s):
     """view.AutoCounts: 손으로 정한 값과 보관을 빼고 정하는 셈. 예전 빼기, 선입, 도안은 0득.
-    내가 나눈 템(dist)은 주특 판만 1득(부특은 설정), 그 밖의 템은 전원 판 0득, 부특은 설정, 공격대 등급."""
-    if it.get("noCount") or it.get("excluded") or it.get("recipe"):
+    내가 나눈 템(dist)은 주특 판만 1득(부특은 설정), 그 밖의 템은 전원 판 0득, 부특은 설정, 공격대 등급.
+    주사위로 이긴 착귀(boe, 2026-12-08 "득 포함은 안시키지만 표기는")도 0득이다."""
+    if it.get("noCount") or it.get("excluded") or it.get("recipe") or it.get("boe"):
         return False
     call = call_of(it)
     off_counts = s.get("offspecCounts") is True
@@ -71,6 +72,8 @@ def no_count_reason(it, s):
         return "reserved"
     if it.get("recipe"):
         return "recipe"
+    if it.get("boe"):
+        return "boe"
     call = call_of(it)
     off_counts = s.get("offspecCounts") is True
     if it.get("dist"):
@@ -90,9 +93,10 @@ def no_count_reason(it, s):
 
 def badge(it, greed_like):
     """view.Mark + view.Badge: 손으로 정한 템은 보관이면 "보", 0득이면 "빼", 1득이면 없음(차비는 보인다).
-    그 밖에는 선 > 도 > 보 > 빼 > 부(부른 부특 판). 전원 판과 부른 판이 없는 템은 배지 없이 흐리다."""
+    그 밖에는 선 > 도 > 착 > 보 > 빼 > 부(부른 부특 판). 전원 판과 부른 판이 없는 템은 배지 없이 흐리다."""
     manual = it.get("manual")
-    for flag, text in (("excluded", "선"), ("recipe", "도"), ("held", "보"), ("noCount", "빼"), ("offspec", "부")):
+    for flag, text in (("excluded", "선"), ("recipe", "도"), ("boe", "착"), ("held", "보"), ("noCount", "빼"),
+                       ("offspec", "부")):
         if manual is not None:
             on = (flag == "held" and it.get("held")) or (flag == "noCount" and manual is False)
         elif flag == "offspec":
@@ -130,6 +134,16 @@ def recordable(bind, quality, class_id, raid_looting):
     if not quality or quality < MIN_QUALITY or class_id == CLASS_QUEST:
         return False
     return bind == BOP or (bind == BOE and raid_looting)
+
+
+BOE_MIN_QUALITY = 3      # 희귀(파랑) 이상
+
+
+def rolled_boe(bind, quality, class_id, via):
+    """view.RolledBoe(2026-12-08): 득 장부에 표시만 하는 착귀. 주사위로 이긴(won) 희귀 이상 착귀이고 퀘스트 템이
+    아니다. recordable이 아닐 때만 쓴다(공장이 나눈 착귀는 예전처럼 부른 대로 센다)."""
+    return bind == BOE and via == "won" and quality is not None and quality >= BOE_MIN_QUALITY \
+        and class_id != CLASS_QUEST
 
 
 def loot_flags(kind, receiver, me, hold_setting, looting, round_info):

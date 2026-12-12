@@ -5,7 +5,8 @@
 2026-12-06 부른 대로 셈(2026-12-06-count-by-call-design.md): 판 종류 셋(주특·부특·전원), 판 종류를 바꾸면 붙는
 부른 판(SetKind), 채팅으로 여는 판(ChatCall), 돌아온 줄(ns.WasSent), 닫는 링크, 재주사위는 동수자만(RematchOnly),
 지난 판(ns.RoundFor), 빈 판은 60초 기다림(AddRoll), 같은 템의 새 판이 이어 받는 것(CarryFrom).
-이름은 모두 지어낸 것이다."""
+2026-12-07 판의 템 바꾸기(2026-12-07-roll-item-change-design.md): 최근 링크(RememberLink), 바꿀 수 있는지
+(CanChangeItem), 바꾸기(ChangeItem). 이름은 모두 지어낸 것이다."""
 import pathlib
 import re
 import sys
@@ -134,10 +135,26 @@ def finish_round(items, round_, me):
 
 
 def redo(round_):
-    """[새 판]: 같은 템·종류·출처·고른 기록으로 다시 굴린다. 부른 판인지(explicit)와 그 판의 기록(records)도
-    이어 간다. 버린 판은 마무리하지 않는다."""
+    """[새 판]: 같은 템·종류·출처·고른 기록으로 다시 굴린다. 부른 판인지(explicit)와 그 판의 기록(records),
+    이 판이 부른 판을 붙인 기록과 그 전 값, 붙인 종류(marked, markedBefore, markedCall)도 이어 간다. 버린 판은
+    마무리하지 않는다."""
     round_["resolved"] = True
-    return {key: round_.get(key) for key in ("item", "kind", "record", "source", "test", "explicit", "records")}
+    return {key: round_.get(key) for key in ("item", "kind", "record", "source", "test", "explicit", "records",
+                                             "marked", "markedBefore", "markedCall")}
+
+
+def call_state(it):
+    """view.CallState: 부르기 전 값(view.SetCall이 바꾸는 값)."""
+    return {key: it.get(key) for key in ("call", "manual", "noCount", "offspec")}
+
+
+def note_mark(round_, record, before, call):
+    """NoteMark: 이 판이 부른 판을 처음 붙인 기록과 그 전 값을 적는다(템을 바꾸면 이 기록만 되살린다). 그 기록에
+    마지막으로 붙인 종류(markedCall)도 적는다."""
+    if record is not None and before is not None and round_.get("marked") is not record:
+        round_["marked"], round_["markedBefore"] = record, before
+    if record is not None and round_.get("marked") is record:
+        round_["markedCall"] = call
 
 
 def set_kind_call(round_, kind, items, me):
@@ -148,10 +165,16 @@ def set_kind_call(round_, kind, items, me):
     marked = []
     record = round_.get("record")
     if record is None and round_.get("source") != "corpse" and round_.get("item"):
-        record = calls.mark_call(items, link_id(round_["item"]), me, kind)
+        record = calls.mark_target(items, link_id(round_["item"]), me)       # ns.MarkCall: 기록과 그 전 값
+        before = call_state(record) if record is not None else None
+        if record is not None:
+            calls.set_call(record, kind)
         round_["record"] = record
+        note_mark(round_, record, before, kind)
     elif record is not None:
+        before = call_state(record)                                          # ns.SetCall이 돌려주는 전 값
         calls.set_call(record, kind)
+        note_mark(round_, record, before, kind)
     if record is not None:
         marked.append(record)
     for rec in round_.get("records") or []:
@@ -254,6 +277,9 @@ def carry_from(round_, link, me, test):
     record, winner = round_.get("record"), round_.get("winner")
     if record is not None and (winner is None or (winner != me and not record.get("held"))):
         out["record"] = record
+        if winner is None and round_.get("marked") is record:    # 승자 없는 판의 부른 판은 이어 받는다(검토 뒤)
+            out["marked"], out["markedBefore"] = record, round_.get("markedBefore")
+            out["markedCall"] = round_.get("markedCall")
     return out
 
 
@@ -367,6 +393,50 @@ def call_line(link, class_id, bind, kind, raid, s):
     if bind == 1:
         return CALL["need"] % link
     return CALL["line"] % link
+
+
+RECENT_LINKS = 8             # 템 바꾸기 메뉴의 최근 링크 수
+
+
+def remember_link(links, link):
+    """RememberLink: 그룹 채팅에 올라온 템 링크. 같은 템(아이디)은 하나만, 새것부터 RECENT_LINKS개."""
+    links[:] = [old for old in links if not same_item(old, link)]
+    links.insert(0, link)
+    del links[RECENT_LINKS:]
+
+
+def can_change_item(round_, me):
+    """CanChangeItem: 지금 판이 있고, 지난 판(닫힘·잠김)이 아니고, 템이 아직 안 갔고, 내가 이겨 마무리한 판이 아니고,
+    결과를 공지한 판이 아니다."""
+    return (round_ is not None and not (round_.get("closed") or round_.get("locked"))
+            and not handed_out(round_, me) and not round_.get("resolved") and not round_.get("announced"))
+
+
+def change_item(round_, link, record, items, me, last_item=None, target=None):
+    """ChangeItem: 판의 템만 바꾼다(굴림·종류·규칙은 그대로, 채팅 없음). target(메뉴를 연 때의 판, 없으면 이 판)이
+    지금 판이 아니면 하지 않는다. 이 판이 부른 판을 붙인 앞 템 기록(marked)은 이 판이 붙인 그대로(markedCall,
+    손으로 정한 값 없음)일 때만 부르기 전 값으로 되살린다(본 창에서 손으로 바꿨으면 그 값이 이긴다). 부른 판이면
+    새 템에 붙인다(MarkRound). 내 몫에서 고르면 고른 판(source "pick").
+    같은 템을 링크로 고르거나 같은 기록을 고르면 그대로다. 마지막 링크가 앞 템이면 따라간다. 바꿨으면 True."""
+    if (round_ if target is None else target) is not round_ or not can_change_item(round_, me):
+        return False
+    if same_item(round_.get("item"), link) and (record is None or record is round_.get("record")):
+        return False
+    old = round_.get("record")
+    if old is not None and old is not record and round_.get("marked") is old:
+        untouched = (old.get("call") == round_.get("markedCall") and old.get("manual") is None
+                     and old.get("noCount") is None and old.get("offspec") is None)
+        if untouched:
+            old.update(round_.get("markedBefore") or {"call": None, "manual": None, "noCount": None, "offspec": None})
+        round_["marked"] = round_["markedBefore"] = round_["markedCall"] = None
+    if last_item and round_.get("item") and same_item(last_item["link"], round_["item"]):
+        last_item["link"] = link
+    round_["item"], round_["record"] = link, record
+    if record is not None:
+        round_["source"] = "pick"
+    if round_.get("explicit"):
+        set_kind_call(round_, round_["kind"], items, me)
+    return True
 
 
 # --- LootCount.lua ns.MyItems ---
@@ -791,6 +861,146 @@ def test_round_for():
     given = dict(r, winner="Jiho", record={"id": 19019, "owner": "Jiho", "sale": {"who": "Jiho"}})
     assert round_for(given, 19019, False)["winner"] is None, "거래로 받은 승자도"
     assert round_for(dict(r, record={"id": 19019, "owner": ME}), 19019, False)["winner"] == "Jiho"
+
+
+
+def test_remember_link():
+    links = []
+    for number in range(1, 11):
+        remember_link(links, f"|Hitem:{number}::|h[{number}]|h")
+    assert [link_id(link) for link in links] == list(range(10, 2, -1)), "새것부터 8개"
+    remember_link(links, "|cff0070dd|Hitem:5:::::|h[5]|h|r")
+    ids = [link_id(link) for link in links]
+    assert ids[0] == 5 and ids.count(5) == 1 and len(ids) == 8, "같은 템은 맨 앞으로 옮겨 하나만"
+
+
+def test_can_change_item():
+    r = {"item": LINK, "kind": "main", "explicit": True, "records": [], "rolls": []}
+    assert can_change_item(r, ME)
+    assert can_change_item(dict(r, item=None), ME), "템 없는 판도 정할 수 있다"
+    for flags in ({"closed": True}, {"locked": True}, {"resolved": True}, {"announced": True},
+                  {"records": [item(1, "Jiho")]}):
+        assert not can_change_item(dict(r, **flags), ME), flags
+    assert not can_change_item(dict(r, record=item(19019, "Jiho")), ME), "거래로 넘긴 템"
+    assert not can_change_item(None, ME)
+
+
+def test_change_item_chat_round():
+    wrong, right = item(7), item(19019)
+    r = {"item": OTHER, "kind": "off", "explicit": True, "records": [], "rolls": [{"key": "Jiho"}]}
+    set_kind_call(r, "off", [wrong, right], ME)          # 채팅으로 부른 판: 잘못 잡힌 템 기록에 부른 판
+    assert r["record"] is wrong and wrong["call"] == "off" and r["marked"] is wrong
+    last = {"link": OTHER, "at": 0}
+    assert change_item(r, LINK, None, [wrong, right], ME, last)
+    assert r["item"] == LINK and r["rolls"] == [{"key": "Jiho"}] and r["kind"] == "off", "굴림과 종류는 그대로"
+    assert wrong["call"] is None and right["call"] == "off" and r["record"] is right, "부른 판이 새 템 기록으로"
+    assert r["marked"] is right, "새 템 기록을 이 판이 부른 기록으로 적는다"
+    assert last["link"] == LINK, "마지막 링크도 새 템"
+    assert not change_item(r, LINK, None, [wrong, right], ME), "같은 템 링크는 그대로"
+    assert not change_item(r, OTHER, None, [wrong, right], ME, target={"item": LINK}), "메뉴를 연 뒤 새 판이면 안 한다"
+
+
+def test_change_item_restores_before():
+    wrong = item(7, manual=True)
+    r = {"item": OTHER, "kind": "main", "explicit": True, "records": [], "rolls": []}
+    set_kind_call(r, "main", [wrong], ME)
+    assert wrong["manual"] is None, "부르면 손으로 정한 값이 지워진다"
+    set_kind_call(r, "off", [wrong], ME)                 # 종류 버튼: 같은 기록, 처음 값은 그대로
+    assert change_item(r, LINK, None, [wrong], ME)
+    assert wrong["manual"] is True and wrong["call"] is None, "부르기 전 값으로 되살린다"
+
+
+def test_change_item_after_late_roll_keeps_past_call():
+    # 코드 검토 뒤: "전원 [X]"로 부른 판 A를 Jiho가 이기고, 30초 뒤 늦은 굴림이 같은 템 판 B를 열었다(CarryFrom).
+    mine = item(7)
+    a = {"item": OTHER, "kind": "all", "explicit": True, "records": [], "rolls": [], "test": False}
+    set_kind_call(a, "all", [mine], ME)
+    a["winner"] = "Jiho"
+    b = dict(carry_from(a, OTHER, ME, False), item=OTHER, kind="all", explicit=True, records=[], rolls=[])
+    assert b["record"] is mine and "marked" not in b, "승자 있는 판의 부른 판은 이어 받지 않는다"
+    assert change_item(b, LINK, None, [mine, item(19019)], ME)
+    assert mine["call"] == "all", "앞 판이 붙인 부른 판은 둔다"
+    c = {"item": OTHER, "kind": "main", "explicit": True, "records": [], "rolls": [], "test": False}
+    other = item(7)
+    set_kind_call(c, "main", [other], ME)
+    carried = carry_from(c, OTHER, ME, False)
+    assert carried["marked"] is other and carried["markedBefore"] == call_state(item(7)), "승자 없는 판은 이어 받는다"
+    assert redo(c)["marked"] is other, "[새 판]도 이어 받는다"
+
+
+def test_change_item_in_carried_round_restores():
+    # 두 번째 검토 뒤: 승자 없이 끝난 채팅 판 A("부특")를 늦은 굴림 판 B가 이어 받았다. B는 남이 같은 템을 다시
+    # 링크해 부르지 않은 판(종류 "main")이다. B의 템을 바꾸면 A가 붙인 부른 판을 처음 값으로 되살린다.
+    wrong = item(7, manual=False)
+    a = {"item": OTHER, "kind": "off", "explicit": True, "records": [], "rolls": [], "test": False}
+    set_kind_call(a, "off", [wrong], ME)
+    b = dict(carry_from(a, OTHER, ME, False), item=OTHER, kind="main", explicit=False, records=[], rolls=[])
+    assert b["marked"] is wrong and b["markedCall"] == "off"
+    assert change_item(b, LINK, None, [wrong, item(19019)], ME)
+    assert wrong["call"] is None and wrong["manual"] is False, "판 종류가 달라도 A의 부른 판을 되살린다"
+    assert b.get("marked") is None and b["record"] is None, "부르지 않은 판은 새 템에 붙이지 않는다"
+    again = item(7)
+    r = dict(redo(dict(a, record=again, marked=again, markedBefore=call_state(again), markedCall="off")),
+             rolls=[], resolved=False)
+    calls.set_call(again, "off")
+    assert change_item(r, LINK, None, [again], ME) and again["call"] is None, "[새 판]에서 바꿔도 되살린다"
+
+
+def test_change_item_keeps_later_hand_edit():
+    # 두 번째 검토 뒤: 부른 뒤 본 창에서 1득·0득을 손으로 바꿨으면 그 값이 이긴다(마지막에 한 것이 이긴다).
+    wrong = item(7)
+    r = {"item": OTHER, "kind": "main", "explicit": True, "records": [], "rolls": []}
+    set_kind_call(r, "main", [wrong], ME)
+    wrong["manual"] = False                              # view.ToggleCount: 0득으로
+    assert change_item(r, LINK, None, [wrong, item(19019)], ME)
+    assert wrong["call"] == "main" and wrong["manual"] is False, "손으로 바꾼 값은 두고"
+    assert r.get("marked") is not wrong, "표시만 새 템으로 옮긴다"
+
+
+def test_change_item_keeps_other_calls():
+    prior = item(7, call="main")
+    r = {"item": OTHER, "kind": "off", "explicit": True, "record": prior, "records": [], "rolls": []}
+    assert change_item(r, LINK, None, [prior], ME)
+    assert prior["call"] == "main", "이 판이 붙인 값이 아니면 지우지 않는다"
+
+
+def test_change_item_pick_and_uncalled():
+    held = item(19019, held=True)
+    r = {"item": None, "kind": "main", "explicit": False, "records": [], "rolls": []}
+    assert change_item(r, LINK, held, [held], ME)
+    assert r["record"] is held and r["source"] == "pick" and held.get("call") is None, "부르지 않은 판은 표시 없이"
+    again = item(19019, held=True)
+    assert change_item(r, LINK, again, [held, again], ME) and r["record"] is again, "같은 템의 다른 기록"
+    corpse = {"item": OTHER, "kind": "all", "explicit": True, "source": "corpse", "records": [], "rolls": []}
+    mine = item(19019)
+    assert change_item(corpse, LINK, None, [mine], ME)
+    assert corpse["source"] == "corpse" and corpse["record"] is None and mine.get("call") is None, \
+        "시체 판은 링크로 바꿔도 시체 판(가방 템을 고치지 않는다)"
+
+
+def test_item_change_wiring():
+    rolls = (HERE.parents[1] / "addons" / "LootCount" / "Rolls.lua").read_text(encoding="utf-8")
+    chat = rolls[rolls.index("local function OnGroupChat("):rolls.index('local events = CreateFrame("Frame")')]
+    assert chat.index("RememberLink(link)") < chat.index("local now = GetTime()"), "링크마다 최근 링크에 넣는다"
+    click = rolls[rolls.index('ui.item:SetScript("OnClick"'):]
+    click = click[:click.index("    end)")]
+    assert 'IsModifiedClick("CHATLINK")' in click and "OpenItemMenu(self)" in click, "Shift+클릭은 링크, 그냥 누르면 메뉴"
+    change = rolls[rolls.index("local function ChangeItem("):rolls.index("local function OpenItemMenu(")]
+    for needle in ("round ~= target", "CanChangeItem()", "round.marked == old", "old.call == round.markedCall",
+                   "old.manual == nil and old.noCount == nil", "old.offspec == nil", "if untouched and ns.RestoreCall",
+                   "ns.RestoreCall(old, round.markedBefore)", "MarkRound()", 'round.source = "pick"',
+                   "lastItem.link = link"):
+        assert needle in change, needle
+    menu = rolls[rolls.index("local function OpenItemMenu("):rolls.index("local function OpenModeMenu(")]
+    assert "CanChangeItem()" in menu and "local target = round" in menu and menu.count(", target)") == 2
+    mark = rolls[rolls.index("local function MarkRound("):rolls.index("local function SetKind(")]
+    assert mark.count(", round.kind)") >= 2 and mark.count("NoteMark(") == 2, "MarkRound가 기록, 전 값, 종류를 적는다"
+    assert "NoteMark(item, ns.SetCall(item, kind), kind)" in rolls, "[부르기]도 적는다"
+    assert "markedBefore = round.markedBefore, markedCall = round.markedCall })" in rolls, "[새 판]이 이어 받는다"
+    assert "markedCall = from.markedCall" in rolls, "NewRound가 이어 받는다"
+    assert "from.markedCall = round.marked, round.markedBefore, round.markedCall" in rolls, "CarryFrom이 이어 받는다"
+    lua = (HERE.parents[1] / "addons" / "LootCount" / "LootCount.lua").read_text(encoding="utf-8")
+    assert "ns.RestoreCall = function(item, before)" in lua and "return target, before" in lua
 
 
 if __name__ == "__main__":

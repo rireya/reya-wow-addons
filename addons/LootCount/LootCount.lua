@@ -107,12 +107,14 @@ local EN = {
     noticeReserved = "%s got a reserved item: %s |cff8f8f8f(not counted)|r",
     noticeRecipe = "%s got a recipe: %s |cff8f8f8f(not counted)|r",
     noticeNoCount = "%s %s: %s |cff8f8f8f(not counted)|r",
+    noticeBoeFilled = "Filled from loot rolls: %s %s |cff8f8f8f(BoE, not counted)|r",
     reasonWord_held = "held",
     reasonWord_manual = "not counted",
     reasonWord_offspec = "off spec",
     reasonWord_all = "everyone round",
     reasonWord_uncalled = "not called",
     reasonWord_grade = "below the count grade",
+    reasonWord_boe = "BoE",
     noticeOtherReserve = "|cffffd100(reserved by %s)|r",
     realLootRead = "Also read a real loot line: %s  %s",
     shareTestOnly = "Test mode: shown only in your chat window.",
@@ -122,7 +124,8 @@ local EN = {
     shareNoLootLabel = "No loot",
     shareCountLabel = "%d won",
     shareReservesHead = "[Reserves] ",
-    shareGot = "(got it)",
+    shareGot = "(O)",
+    shareNotGot = "(X)",
     shareNoReserves = "No reserves to announce.",
     btnAnnounceReserves = "Announce",
     btnAnnounce = "Announce",
@@ -151,6 +154,7 @@ local EN = {
     tipReserved = "Reserved: not counted",
     tipCounts = "Counts as a win",
     tipRecipeNoCount = "Recipe: not counted",
+    tipBoe = "Bind on Equip won by roll: shown, not counted",
     tipHeld = "Held: not counted until it is handed out",
     tipHandOutCounts = "When handed out: counts as a win",
     tipHandOutNoCount = "When handed out: not counted",
@@ -166,6 +170,7 @@ local EN = {
     gradeName3 = "Rare",
     gradeName4 = "Epic",
     tagRecipe = "recipe",
+    tagBoe = "BoE",
     tagHeld = "held",
     tagNoCount = "not counted",
     tagOffspec = "off spec",
@@ -202,6 +207,7 @@ local EN = {
     countCell = "%d",
     badgeReserved = "R",
     badgeRecipe = "Rc",
+    badgeBoe = "E",
     badgeHeld = "H",
     badgeNoCount = "X",
     badgeOffspec = "OS",
@@ -221,10 +227,7 @@ local EN = {
     tipReserves = { "Reserves", "Write down who reserved which item.", "When that player gets it, it is not counted." },
     btnPayout = "Payout",
     tipPayout = { "Payout", "Splits the gold from this record's trades", "per player and per party." },
-    tipMore = { "More", "Sort the list, start a new record (outside dungeons),", "reset the current record, delete the record shown,", "or open another window." },
-    menuSortTitle = "Sort",
-    menuSort_party = "Group order",
-    menuSort_count = "Fewest items first",
+    tipMore = { "More", "Start a new record (outside dungeons),", "reset the current record, delete the record shown,", "or open another window." },
     menuResetRecord = "Reset the current record",
     menuNewRecord = "Start a new record",
     menuDeleteRecord = "Delete the record shown",
@@ -239,6 +242,9 @@ local EN = {
     tipModeLoot = { "Roll run", "Shows wins, players with no loot (yellow) and reserves." },
     tipModeGold = { "Gold run", "Lists the items: not handed over yet, then sold", "(newest trade first) with the buyer and the gold.",
         "Opens the payout window." },
+    btnLootRolls = "Loot",
+    tipLootRolls = { "Loot rolls", "Shows the last boss's drops and who picked Need,", "Greed or Pass. Click again to close.",
+        "Items the master looter handed out are not listed." },
     colItem = "Item",
     colBuyer = "Buyer",
     colTradeGold = "Gold in that trade",
@@ -261,10 +267,13 @@ local EN = {
     keepsUpTo = "Keeps up to %d records.",
     emptyRecord = "No record yet.\nIt starts by itself when your group enters a dungeon.",
     noRecord = "No record",
+    colNumber = "No.",
+    colName = "Name",
     colReserve = "Res.",
     colItems = "Items",
     colNeed = "Need",
     colGreed = "Greed",
+    tipSort = { "Sort", "Click to sort by this column.", "Click again to reverse." },
     hintEmpty = "Try it: /lootledger test  ·  Commands: /lootledger help",
     beforeDungeon = "Before entering a dungeon",
     wonTotal = "%d won",
@@ -395,12 +404,14 @@ local KO = {
     noticeReserved = "%s 선입: %s |cff8f8f8f(득 아님)|r",
     noticeRecipe = "%s 도안: %s |cff8f8f8f(득 아님)|r",
     noticeNoCount = "%s %s: %s |cff8f8f8f(득 아님)|r",
+    noticeBoeFilled = "전리품 주사위 기록에서 채움: %s %s |cff8f8f8f(착귀, 득 아님)|r",
     reasonWord_held = "보관",
     reasonWord_manual = "득 뺌",
     reasonWord_offspec = "부특",
     reasonWord_all = "전원 판",
     reasonWord_uncalled = "부른 판 없음",
     reasonWord_grade = "득 등급 아래",
+    reasonWord_boe = "착귀",
     noticeOtherReserve = "|cffffd100(%s 선입 템)|r",
     realLootRead = "실제 전리품 줄도 읽었습니다: %s  %s",
     shareTestOnly = "테스트라서 내 채팅창에만 보여 줍니다.",
@@ -410,7 +421,8 @@ local KO = {
     shareNoLootLabel = "무득",
     shareCountLabel = "%d득",
     shareReservesHead = "[선입] ",
-    shareGot = "(받음)",
+    shareGot = "(O)",
+    shareNotGot = "(X)",
     shareNoReserves = "공지할 선입이 없습니다.",
     btnAnnounceReserves = "선입 공지",
     btnAnnounce = "결과 공지",
@@ -439,6 +451,7 @@ local KO = {
     tipReserved = "선입: 득에서 뺌",
     tipCounts = "득으로 셈",
     tipRecipeNoCount = "도안: 득으로 안 셈",
+    tipBoe = "주사위로 이긴 착귀: 표시만, 득으로 안 셈",
     tipHeld = "보관: 나눌 때까지 득에서 뺌",
     tipHandOutCounts = "넘기면 1득",
     tipHandOutNoCount = "넘기면 0득",
@@ -454,6 +467,7 @@ local KO = {
     gradeName3 = "희귀",
     gradeName4 = "영웅",
     tagRecipe = "도안",
+    tagBoe = "착귀",
     tagHeld = "보관",
     tagNoCount = "득 뺌",
     tagOffspec = "부특",
@@ -490,6 +504,7 @@ local KO = {
     countCell = "%d득",
     badgeReserved = "선",
     badgeRecipe = "도",
+    badgeBoe = "착",
     badgeHeld = "보",
     badgeNoCount = "빼",
     badgeOffspec = "부",
@@ -509,10 +524,7 @@ local KO = {
     tipReserves = { "선입", "누가 어떤 템을 선입했는지 적어 둡니다.", "그 사람이 그 템을 얻으면 자동으로 득에서 뺍니다." },
     btnPayout = "정산",
     tipPayout = { "정산", "이 기록 사람들과 한 거래로", "1인당·파티당 골드를 셈합니다." },
-    tipMore = { "더 보기", "목록 정렬, 새 판 시작(던전 밖),", "지금 기록 초기화, 보는 기록 삭제, 다른 창 열기" },
-    menuSortTitle = "정렬",
-    menuSort_party = "파티 순서",
-    menuSort_count = "득 적은 순",
+    tipMore = { "더 보기", "새 판 시작(던전 밖), 지금 기록 초기화,", "보는 기록 삭제, 다른 창 열기" },
     menuResetRecord = "지금 기록 초기화",
     menuNewRecord = "새 판 시작",
     menuDeleteRecord = "보는 기록 삭제",
@@ -527,6 +539,9 @@ local KO = {
     tipModeLoot = { "주팟 화면", "득 수, 무득자(노란 칸), 선입을 보여 줍니다." },
     tipModeGold = { "골팟 화면", "템을 아직 안 넘긴 템, 판 템(최근 거래부터) 순서로", "산 사람과 골드와 함께 보여 줍니다.",
         "정산 창을 엽니다." },
+    btnLootRolls = "전리품",
+    tipLootRolls = { "전리품 주사위", "마지막 넴드에서 나온 템과 누가 입찰·차비·포기를", "눌렀는지 봅니다. 다시 누르면 닫습니다.",
+        "공장이 나눠 준 템은 나오지 않습니다." },
     colItem = "템",
     colBuyer = "산 사람",
     colTradeGold = "그 거래의 골드",
@@ -549,10 +564,13 @@ local KO = {
     keepsUpTo = "최대 %d개까지 보관합니다.",
     emptyRecord = "아직 기록이 없습니다.\n파티·공격대로 던전에 들어가면 자동으로 시작합니다.",
     noRecord = "기록 없음",
+    colNumber = "번호",
+    colName = "이름",
     colReserve = "선입",
     colItems = "획득",
     colNeed = "입찰",
     colGreed = "차비",
+    tipSort = { "정렬", "누르면 이 칸 순서로 정렬합니다.", "다시 누르면 거꾸로 정렬합니다." },
     hintEmpty = "시험해 보기: /득 테스트  ·  명령어: /득 도움",
     beforeDungeon = "던전 들어가기 전",
     wonTotal = "득 %d개",
@@ -943,10 +961,24 @@ function view.SeatNumbers(seats)
     return numbers
 end
 
+-- 유닛의 "이름 성". 포에버 UnitName은 성을 두 번째 값(원래 서버 자리)에 준다. 전에는 첫 값만 적어서, 아직 템을
+-- 안 먹은 사람은 툴팁에도 이름만 나왔다(2026-12-08 "마우스 올리면 풀 닉네임"). 성이 비밀 값이면 이름만 쓴다.
+-- 모의 시험: tests/LootCount/test_member_sort.py (unit_full_name)
+function view.UnitFullName(unit)
+    local name, surname = UnitName(unit)
+    if issecretvalue(name) or type(name) ~= "string" then
+        return name
+    end
+    if not issecretvalue(surname) and type(surname) == "string" and surname ~= "" then
+        return name .. " " .. surname
+    end
+    return name
+end
+
 local function UpdateRoster(session)
     for position, unit in ipairs(GroupUnits()) do
         if UnitExists(unit) then
-            local name = UnitName(unit)
+            local name = view.UnitFullName(unit)
             local key = KeyOf(name)
             if key then
                 local member = MemberOf(session, key)
@@ -983,7 +1015,7 @@ end
 -- 부르지 않은 템(인원수 주사위 등)은 안 센다. 그 밖의 템(5인, 공대원)은 전원 판이면 안 세고, 부특 판은 설정을
 -- 따르고, 공격대 기록이면 등급이 설정 "득 등급"보다 낮을 때 안 센다.
 function view.AutoCounts(item)
-    if item.noCount or item.excluded or item.recipe then
+    if item.noCount or item.excluded or item.recipe or item.boe then   -- boe: 주사위로 이긴 착귀(표시만, 2026-12-08)
         return false
     end
     local call = view.CallOf(item)
@@ -1027,6 +1059,8 @@ function view.NoCountReason(item)
         return "reserved"
     elseif item.recipe then
         return "recipe"
+    elseif item.boe then
+        return "boe"
     end
     local call = view.CallOf(item)
     local offCounts = db ~= nil and db.offspecCounts == true
@@ -1052,6 +1086,7 @@ view.REASON_TIPS = {
     manual = { "tipNoCount", 1, 0.38, 0.38 },
     reserved = { "tipReserved", 1, 0.82, 0 },
     recipe = { "tipRecipeNoCount", 0.4, 0.8, 1 },
+    boe = { "tipBoe", 0.5, 0.83, 0.75 },
     offspec = { "tipOffspec", 0.75, 0.5, 1 },
     all = { "tipAll", 0.7, 0.7, 0.7 },
     uncalled = { "tipUncalled", 0.7, 0.7, 0.7 },
@@ -1078,6 +1113,12 @@ function view.SetCall(item, kind)
     item.manual, item.noCount, item.offspec = nil, nil, nil
 end
 
+-- 부르기 전 값(view.SetCall이 바꾸는 값). 주사위 창에서 판의 템을 바꾸면 그 판이 부른 앞 템 기록을 이 값으로
+-- 되살린다(2026-12-07 코드 검토 뒤, Rolls.lua ChangeItem). 모의 시험: tests/LootCount/test_raid_rolls.py (call_state)
+function view.CallState(item)
+    return { call = item.call, manual = item.manual, noCount = item.noCount, offspec = item.offspec }
+end
+
 -- 템 표시: 아이콘 배지(한 글자)와 사람 툴팁의 꼬리표(낱말)가 같은 차례와 색을 쓴다.
 -- 선입 > 도안 > 보관 > 빼기 > 부특(부른 부특 판). 손으로 정한 템은 보관이면 "보", 0득이면 "빼", 1득이면 배지가
 -- 없다(2026-12-06). 전원 판과 부르지 않은 템은 배지 없이 흐린 아이콘이다(까닭은 툴팁에).
@@ -1085,6 +1126,7 @@ end
 view.MARKS = {
     { flag = "excluded", badge = "badgeReserved", tag = "reservedTag", color = "ffd100" },
     { flag = "recipe", badge = "badgeRecipe", tag = "tagRecipe", color = "66ccff" },
+    { flag = "boe", badge = "badgeBoe", tag = "tagBoe", color = "7fd4c0" },     -- 주사위로 이긴 착귀(표시만, 2026-12-08)
     { flag = "held", badge = "badgeHeld", tag = "tagHeld", color = "ff9f40" },
     { flag = "noCount", badge = "badgeNoCount", tag = "tagNoCount", color = "ff6060" },
     { flag = "offspec", badge = "badgeOffspec", tag = "tagOffspec", color = "c080ff" },
@@ -1508,6 +1550,17 @@ function view.Recordable(bindType, quality, classID, raidLooting)
     return bindType == BIND_ON_PICKUP or (bindType == BIND_ON_EQUIP and raidLooting == true)
 end
 
+-- 득 장부에 표시만 하는 착귀(2026-12-08, 10인 공격대에서 차비로 나간 착귀 "정령의 건틀릿"이 안 보였다. 사용자:
+-- "득 포함은 안시키지만 표기는 해야 할 것 같아"): 주사위로 이긴(won) 희귀 이상 착귀이고 퀘스트 템이 아니다.
+-- view.Recordable이 아닐 때만 쓴다(공장이 나눈 착귀는 예전처럼 부른 대로 센다). 고급(초록)은 쓰레기 줄이 넘치지
+-- 않게 뺀다. 모의 시험: tests/LootCount/test_count_by_call.py (rolled_boe)
+view.BOE_MIN_QUALITY = 3          -- 희귀(파랑)
+
+function view.RolledBoe(bindType, quality, classID, via)
+    return bindType == BIND_ON_EQUIP and via == "won" and quality ~= nil and quality >= view.BOE_MIN_QUALITY
+        and classID ~= CLASS_QUEST
+end
+
 -- 템 정보를 불러와 득으로 셀 템이면 session에 넣는다. 실제 기록과 테스트가 같은 길을 쓴다.
 -- done(결과, 알림 글, 선입): 결과는 "added"(넣음), "paired"(주사위 줄과 짝 맞춤), "skipped"(득 대상 아님).
 -- 선입은 그 사람이 적어 둔 선입 템이라 자동으로 득에서 뺐는지다.
@@ -1528,21 +1581,26 @@ local function AddLoot(session, name, link, via, done)
     local looting = ns.MasterLooting ~= nil and ns.MasterLooting(id) or false
     item:ContinueOnItemLoad(function()
         local _, _, quality, _, _, _, _, _, _, icon, _, classID, _, bindType = GetItemInfo(link)
-        if not view.Recordable(bindType, quality, classID, session.kind == "raid" and looting) then
-            done("skipped")
-            return
-        end
+        -- 짝은 먼저 맞춘다: 같은 템·같은 사람의 기록이 있어야 맞으므로 기록하지 않는 템에는 상관없고, 주사위로 이겨
+        -- 표시만 하는 착귀(boe)의 획득 줄도 이긴 줄과 짝이 된다(2026-12-08).
         local pair = FindPair(session, id, key, via)
         if pair then
             pair.paired = true
             done("paired")
             return
         end
+        -- 주사위로 이긴 희귀 이상 착귀는 표시만 한다(boe, 득 아님, 2026-12-08 "득 포함은 안시키지만 표기는").
+        local recordable = view.Recordable(bindType, quality, classID, session.kind == "raid" and looting)
+        local boe = not recordable and view.RolledBoe(bindType, quality, classID, via)
+        if not (recordable or boe) then
+            done("skipped")
+            return
+        end
         local member = MemberOf(session, key)
         NoteName(member, name)
         local record = {
             id = id, link = link, owner = key, at = time(), icon = icon, quality = quality, via = via,
-            recipe = classID == CLASS_RECIPE or nil,
+            recipe = classID == CLASS_RECIPE or nil, boe = boe or nil,
         }
         -- 지금 주사위 판이 이 템의 판이면(Rolls.lua ns.RoundFor): 그 판에서 내가 이겨 받은 템은 보관하지 않는다.
         -- 종류를 정해 부른 판(explicit)이면 받은 사람이 누구든(내가 먹어 보관하는 템도) 그 판 종류를 붙인다. 기록은
@@ -1601,6 +1659,62 @@ local function Record(name, link, via)
             Say(note)
         end
     end)
+end
+
+-- 시간 순서 자리에 넣는다(채운 템이 그 판 때의 자리에 보이게). 모의 시험: tests/LootCount/test_rolled_boe.py
+function view.InsertByTime(items, record)
+    for index, item in ipairs(items) do
+        if (item.at or 0) > record.at then
+            table.insert(items, index, record)
+            return
+        end
+    end
+    table.insert(items, record)
+end
+
+-- 이미 빠진 착귀 채우기(2026-12-08, 사용자가 "채워 넣기"를 골랐다): 이 기록의 전리품 주사위 판(session.rolls,
+-- GameRolls.lua) 가운데 승자가 있고 표시할 착귀(view.RolledBoe)인데, 같은 템·같은 사람의 기록이 그 판 시간 근처
+-- (5분)에 없으면 표시만 하는 착귀(boe)로 넣는다. 기록마다 한 번(boeFilled)이고 접속·/reload 뒤에 부른다.
+-- 이 뒤로는 AddLoot가 이긴 줄에서 바로 넣는다. 모의 시험: tests/LootCount/test_rolled_boe.py (fill_rolled_boe)
+function view.FillRolledBoe(session)
+    if not session or session.boeFilled then
+        return
+    end
+    session.boeFilled = true
+    local FILL_MATCH_SECONDS = 300
+    for _, drop in ipairs(type(session.rolls) == "table" and session.rolls or {}) do
+        local winner, link, id = drop.winner, drop.link, drop.id
+        local item = winner and id and type(link) == "string" and Item:CreateFromItemLink(link)
+        if item and not item:IsItemEmpty() then
+            item:ContinueOnItemLoad(function()
+                local _, _, quality, _, _, _, _, _, _, icon, _, classID, _, bindType = GetItemInfo(link)
+                if not view.RolledBoe(bindType, quality, classID, "won") then
+                    return
+                end
+                local at = drop.doneAt or drop.at or time()
+                for _, record in ipairs(session.items) do
+                    if record.id == id and record.owner == winner and math.abs((record.at or 0) - at) <= FILL_MATCH_SECONDS then
+                        return
+                    end
+                end
+                local member = MemberOf(session, winner)
+                for _, player in ipairs(drop.players or {}) do
+                    if player.key == winner then
+                        NoteName(member, player.name)
+                        member.class = member.class or player.class
+                    end
+                end
+                view.InsertByTime(session.items, {
+                    id = id, link = link, owner = winner, at = at, icon = icon, quality = quality, via = "won",
+                    boe = true, filled = true, raid = session.kind == "raid" or nil,
+                })
+                if db.notify then
+                    Say(string.format(L.noticeBoeFilled, ColoredName(member, winner), link))
+                end
+                Refresh()
+            end)
+        end
+    end
 end
 
 -- 템 링크만 뽑는다. 주사위 숫자 같은 다른 색 글자가 붙어 와도 템 링크를 고른다.
@@ -1706,6 +1820,55 @@ local function PresentKeys()
     return present, not unread and view.SeatNumbers(seats) or nil
 end
 
+-- 본 창 사람 목록의 정렬 비교(2026-12-06 파티 순서·득 적은 순, 2026-12-07 머리글 정렬 "번호 이름 획득 컬럼 누르면
+-- 각 컬럼으로 정렬"). mode는 db.memberSort, desc는 머리글을 다시 눌러 거꾸로인지.
+--   "party"(번호, 기본): 지금 그룹에 있는 사람이 먼저이고, 그 안은 파티 순서 자리다. 자리는 지금 그룹에 있으면 지금
+--     자리(entry.slot, 던전 밖에서 파티를 옮겨도 번호 차례와 맞게), 아니면 적어 둔 자리(member.slot, UpdateRoster)다.
+--     거꾸로면 자리만 거꾸로이고, 있는 사람 먼저와 자리를 모르는 사람(예전 기록) 뒤는 그대로다.
+--   "name"(이름): 가나다 순(UTF-8 바이트 순이 한글 가나다 순과 같다).
+--   "count"(획득): 득 적은 순(저득주 판단용), 거꾸로면 많은 순.
+-- 같으면 이름 순(늘 바른 방향), 그다음 키 순. 설계: docs/LootCount/plans/2026-12-07-header-sort-design.md
+-- 모의 시험: tests/LootCount/test_member_sort.py (row_before)
+function view.RowBefore(a, b, mode, desc)
+    if mode == "count" then
+        if a.count ~= b.count then
+            if desc then
+                return a.count > b.count
+            end
+            return a.count < b.count
+        end
+    elseif mode == "name" then
+        local nameA, nameB = a.member.name or a.key, b.member.name or b.key
+        if nameA ~= nameB then
+            if desc then
+                return nameA > nameB
+            end
+            return nameA < nameB
+        end
+        return a.key < b.key
+    else
+        local presentA, presentB = a.present == true, b.present == true
+        if presentA ~= presentB then
+            return presentA
+        end
+        local slotA, slotB = a.slot or a.member.slot, b.slot or b.member.slot
+        if slotA ~= slotB then
+            if not (slotA and slotB) then
+                return slotA ~= nil
+            end
+            if desc then
+                return slotA > slotB
+            end
+            return slotA < slotB
+        end
+    end
+    local nameA, nameB = a.member.name or a.key, b.member.name or b.key
+    if nameA ~= nameB then
+        return nameA < nameB
+    end
+    return a.key < b.key
+end
+
 local function BuildRows(session)
     local list, byKey = {}, {}
     -- 번호(entry.number)와 지금 자리(entry.slot)는 지금 기록 화면에서 지금 그룹과 맞춘다(나간 사람, 지난 기록, 그룹이
@@ -1760,11 +1923,8 @@ local function BuildRows(session)
             table.insert(entry.claims, claim)
         end
     end
-    -- 정렬(2026-12-06): 기본(db.memberSort "party")은 파티 순서. 지금 그룹에 있는 사람이 먼저이고, 그 안은 파티
-    -- 순서 자리이며, 자리를 모르는 사람(예전 기록)은 뒤다. 자리는 지금 그룹에 있으면 지금 자리(entry.slot, 2026-12-07:
-    -- 던전 밖에서 파티를 옮겨도 번호 차례와 맞게), 아니면 적어 둔 자리(member.slot, UpdateRoster)다. "count"는 예전처럼
-    -- 득이 적은 순(저득주 판단용, 본 창 … 메뉴에서 고른다). 같으면 이름 순. 모의 시험: tests/LootCount/test_member_sort.py
-    local byCount = db.memberSort == "count"
+    -- 정렬: 고치는 중에 붙잡은 차례(heldOrder)가 먼저, 그다음 머리글로 고른 순서(view.RowBefore).
+    local mode, desc = db.memberSort or "party", db.memberSortDesc == true
     table.sort(list, function(a, b)
         if heldOrder then
             local first, second = heldOrder[a.key] or math.huge, heldOrder[b.key] or math.huge
@@ -1772,24 +1932,7 @@ local function BuildRows(session)
                 return first < second
             end
         end
-        if byCount then
-            if a.count ~= b.count then
-                return a.count < b.count
-            end
-        else
-            if a.present ~= b.present then
-                return a.present
-            end
-            local slotA, slotB = a.slot or a.member.slot or math.huge, b.slot or b.member.slot or math.huge
-            if slotA ~= slotB then
-                return slotA < slotB
-            end
-        end
-        local nameA, nameB = a.member.name or a.key, b.member.name or b.key
-        if nameA ~= nameB then
-            return nameA < nameB
-        end
-        return a.key < b.key
+        return view.RowBefore(a, b, mode, desc)
     end)
     return list
 end
@@ -2525,7 +2668,7 @@ local function NewRow(index)
     row.number = NewText(row, 12, view.NUMBER_GRAY, view.NUMBER_GRAY, view.NUMBER_GRAY)
     row.number:SetPoint("LEFT", row, "LEFT", view.ROW_NUM_X, 0)
     row.number:SetWidth(view.ROW_NUM_W)
-    row.number:SetJustifyH("RIGHT")
+    row.number:SetJustifyH("LEFT")             -- 2026-12-07 "숫자 정렬이 좀 안맞다?": 한 자리와 두 자리의 왼쪽 끝을 맞춘다
     row.name = NewText(row, 13)
     row.name:SetPoint("LEFT", row, "LEFT", view.ROW_NAME_X, 0)
     row.name:SetWidth(view.ROW_NAME_W)
@@ -2720,7 +2863,7 @@ function view.NewCell(index)
     cell.number = NewText(cell, 11, view.NUMBER_GRAY, view.NUMBER_GRAY, view.NUMBER_GRAY)
     cell.number:SetPoint("LEFT", cell, "LEFT", view.CELL_NUM_X, 0)
     cell.number:SetWidth(view.CELL_NUM_W)
-    cell.number:SetJustifyH("RIGHT")
+    cell.number:SetJustifyH("LEFT")            -- 왼쪽 맞춤(줄과 같다)
     cell.name = NewText(cell, 12)
     cell.name:SetPoint("LEFT", cell, "LEFT", view.CELL_NAME_X, 0)
     cell.name:SetWidth(view.CELL_NAME_W)
@@ -2852,13 +2995,99 @@ function view.FillGrid(list, session, split)
     return visible
 end
 
--- 칸 이름 줄: 줄 모양은 선입 · 획득(게임 주사위 기록이 있으면 입찰 · 차비), 격자는 칸마다 선입 · 획득.
+view.NUM_HEAD_SHIFT = -4          -- "번호" 머리글은 숫자보다 이만큼 왼쪽에서 시작한다(격자의 "이름" 머리글과 붙지 않게)
+
+-- 머리글을 누른 뒤의 정렬과 방향: 지금 정렬의 머리글을 다시 누르면 방향만 바꾸고, 다른 머리글이면 그 정렬의 바른
+-- 방향이다. 모의 시험: tests/LootCount/test_member_sort.py (next_sort)
+function view.NextSort(mode, desc, clicked)
+    if (mode or "party") == clicked then
+        return clicked, not desc
+    end
+    return clicked, false
+end
+
+function view.ClickSort(clicked)
+    local mode, desc = view.NextSort(db.memberSort, db.memberSortDesc == true, clicked)
+    db.memberSort, db.memberSortDesc = mode, desc or nil
+    ReleaseOrder()
+    Refresh()
+end
+
+-- 머리글 글 위에 겹치는 누름 단추(번호·이름·획득). 글이 숨으면 view.PaintSortLabels가 단추도 숨긴다.
+-- 옆 머리글 단추와 겹치지 않게 좌우는 1px만 넓힌다. 끌면 창이 움직인다(창의 끌기를 그대로 쓴다).
+function view.SortButton(label, mode)
+    local button = CreateFrame("Button", nil, frame)
+    button:SetPoint("TOPLEFT", label, "TOPLEFT", -1, 3)
+    button:SetPoint("BOTTOMRIGHT", label, "BOTTOMRIGHT", 1, -3)
+    button.label, button.mode = label, mode
+    button:SetScript("OnClick", function()
+        view.ClickSort(mode)
+    end)
+    button:RegisterForDrag("LeftButton")
+    button:SetScript("OnDragStart", function()
+        frame:GetScript("OnDragStart")(frame)
+    end)
+    button:SetScript("OnDragStop", function()
+        frame:GetScript("OnDragStop")(frame)
+    end)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L.tipSort[1], 1, 1, 1)
+        for index = 2, #L.tipSort do
+            GameTooltip:AddLine(L.tipSort[index], 0.8, 0.8, 0.8)
+        end
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", HideTooltip)
+    header.sorts = header.sorts or {}
+    table.insert(header.sorts, button)
+end
+
+-- 지금 정렬 중인 머리글은 금색, 나머지는 회색. 골팟 화면(템 목록)에서는 누를 수 없다.
+function view.PaintSortLabels(gold)
+    local active = db.memberSort or "party"
+    for _, button in ipairs(header.sorts or {}) do
+        local on = not gold and button.mode == active
+        button.label:SetTextColor(on and 1 or 0.55, on and 0.82 or 0.55, on and 0 or 0.55)
+        button:SetShown(not gold and button.label:IsShown())
+    end
+end
+
+-- 번호·이름 머리글 자리(x는 줄이나 칸 왼쪽 끝). 칸이 없으면 숨긴다.
+function view.PlaceNameLabels(number, name, x, numX, nameX)
+    local y = -HEADER_HEIGHT + 5
+    number:ClearAllPoints()
+    name:ClearAllPoints()
+    if not x then
+        number:Hide()
+        name:Hide()
+        return
+    end
+    number:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", x + numX + view.NUM_HEAD_SHIFT, y)
+    name:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", x + nameX, y)
+    number:Show()
+    name:Show()
+end
+
+-- 칸 이름 줄: 줄 모양은 번호 · 이름 · 선입 · 획득(게임 주사위 기록이 있으면 입찰 · 차비), 격자는 칸마다 번호 · 이름 ·
+-- 선입 · 획득. 번호·이름·획득(입찰)을 누르면 정렬한다(2026-12-07). 골팟 화면은 템 · 산 사람 · 그 거래의 골드.
 function view.PlaceLabels(grid, split, gold)
     local y = -HEADER_HEIGHT + 5
     header.colReserve:ClearAllPoints()
     header.colItems:ClearAllPoints()
     header.colReserve:Show()
     header.colItems:Show()
+    local right = view.INSET + view.CELL_W + view.GRID_GAP
+    if gold then
+        view.PlaceNameLabels(header.colNumber, header.colName, nil)
+        view.PlaceNameLabels(header.colNumber2, header.colName2, nil)
+    elseif grid then
+        view.PlaceNameLabels(header.colNumber, header.colName, view.INSET, view.CELL_NUM_X, view.CELL_NAME_X)
+        view.PlaceNameLabels(header.colNumber2, header.colName2, right, view.CELL_NUM_X, view.CELL_NAME_X)
+    else
+        view.PlaceNameLabels(header.colNumber, header.colName, view.INSET, view.ROW_NUM_X, view.ROW_NAME_X)
+        view.PlaceNameLabels(header.colNumber2, header.colName2, nil)
+    end
     if gold then
         -- 골팟 화면(템 기준): 템 · 산 사람 · 그 거래의 골드(오른쪽 끝에 맞춤)
         header.colItems:SetText(L.colItem)
@@ -2871,6 +3100,7 @@ function view.PlaceLabels(grid, split, gold)
         header.colGreed:Show()
         header.colItems2:Hide()
         header.colReserve2:Hide()
+        view.PaintSortLabels(gold)
         return
     end
     header.colReserve:SetText(L.colReserve)  -- 골팟 화면이 바꾼 글과 자리를 되돌린다
@@ -2879,7 +3109,6 @@ function view.PlaceLabels(grid, split, gold)
     header.colGreed:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", view.INSET + GREED_X, y)
     header.colGreed:SetText(L.colGreed)
     if grid then
-        local right = view.INSET + view.CELL_W + view.GRID_GAP
         header.colItems:SetText(L.colItems)
         header.colReserve:SetPoint("BOTTOM", frame, "TOPLEFT", view.INSET + view.CELL_RES_X + view.CELL_ICON / 2, y)
         header.colItems:SetPoint("BOTTOMLEFT", frame, "TOPLEFT", view.INSET + view.CELL_ICON_X, y)
@@ -2899,28 +3128,17 @@ function view.PlaceLabels(grid, split, gold)
         header.colReserve2:Hide()
         header.colItems2:Hide()
     end
+    view.PaintSortLabels(gold)
 end
 
--- 위쪽 … 메뉴: 목록 정렬, 새 판 시작(던전 밖에서만, 2026-12-07), 지금 기록 초기화, 보는 기록 삭제, 그리고 다른
+-- 위쪽 … 메뉴: 새 판 시작(던전 밖에서만, 2026-12-07), 지금 기록 초기화, 보는 기록 삭제, 그리고 다른
 -- 창 열기(2026-11-23 전에는 초기화·삭제가 위쪽 단추였다). 창 이름은 그 창의 제목 글을 쓴다(다른 파일이 더한 글).
 function view.OpenMore(owner)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then
         return
     end
     MenuUtil.CreateContextMenu(owner, function(_, root)
-        -- 사람 목록 정렬(2026-12-06): 파티 순서(기본)와 득 적은 순. 고르면 기억한다(db.memberSort).
-        root:CreateTitle(L.menuSortTitle)
-        for _, mode in ipairs({ "party", "count" }) do
-            root:CreateRadio(L["menuSort_" .. mode], function()
-                return (db.memberSort or "party") == mode
-            end, function()
-                db.memberSort = mode
-                ReleaseOrder()
-                Refresh()
-                return MenuResponse and MenuResponse.Close
-            end)
-        end
-        root:CreateDivider()
+        -- 사람 목록 정렬은 2026-12-07부터 머리글을 눌러 고른다(view.ClickSort).
         if not IsInInstance() then
             root:CreateButton(L.menuNewRecord, function()   -- 모집 중에 쓰는 새 판(2026-12-07)
                 view.NewRecord()
@@ -3295,6 +3513,10 @@ function view.UpdateHeader(session, gold)
     end
     header.claims:SetShown(not gold)
     header.payout:SetShown(gold)
+    -- [전리품]은 늘 보인다. [주팟|골팟]이 숨으면 빈자리 없이 [선입]([정산]과 같은 자리) 왼쪽에 붙는다.
+    -- 모의 시험: tests/LootCount/test_loot_rolls_button.py (anchor_of)
+    header.lootRolls:ClearAllPoints()
+    header.lootRolls:SetPoint("RIGHT", show and header.modeLoot or header.claims, "LEFT", -6, 0)
 end
 
 local function SavePosition()
@@ -3405,6 +3627,18 @@ local function CreateWindow()
     header.colReserve2 = NewText(frame, 10, 0.55, 0.55, 0.55)
     header.colReserve2:SetText(L.colReserve)
     header.colItems2 = NewText(frame, 10, 0.55, 0.55, 0.55)
+    -- 번호·이름 머리글(2026-12-07, 격자는 두 칸 모두). 자리는 view.PlaceLabels가 정한다.
+    for _, key in ipairs({ "colNumber", "colName", "colNumber2", "colName2" }) do
+        header[key] = NewText(frame, 10, 0.55, 0.55, 0.55)
+        header[key]:SetText(key:find("Number") and L.colNumber or L.colName)
+    end
+    -- 누르면 정렬(번호 = 파티 순서, 이름, 획득 = 득 수). 다시 누르면 거꾸로(view.ClickSort).
+    view.SortButton(header.colNumber, "party")
+    view.SortButton(header.colName, "name")
+    view.SortButton(header.colItems, "count")
+    view.SortButton(header.colNumber2, "party")
+    view.SortButton(header.colName2, "name")
+    view.SortButton(header.colItems2, "count")
 
     header.title = NewText(frame, 14, 1, 0.82, 0)
     header.title:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -8)
@@ -3482,6 +3716,14 @@ local function CreateWindow()
         view.SetMode(false)
     end, L.tipModeLoot)
     header.modeLoot:SetPoint("RIGHT", header.modeGold, "LEFT", -1, 0)
+    -- [전리품](2026-12-08 "득 장부에서 보는 버튼 ... 마지막 전리품"): 전리품 주사위 창(GameRolls.lua, 가장 최근
+    -- 묶음)을 열고 닫는다. 자리는 view.UpdateHeader가 정한다([주팟|골팟]이 숨으면 [선입] 왼쪽).
+    header.lootRolls = NewButton(frame, L.btnLootRolls, 40, function()
+        if ns.ToggleLootRolls then
+            ns.ToggleLootRolls()
+        end
+    end, L.tipLootRolls)
+    header.lootRolls:SetPoint("RIGHT", header.modeLoot, "LEFT", -6, 0)
 
     for index = 1, MAX_ROWS do
         rows[index] = NewRow(index)
@@ -3567,6 +3809,9 @@ Refresh = function()
         header.colGreed:Hide()
         header.colReserve2:Hide()
         header.colItems2:Hide()
+        view.PlaceNameLabels(header.colNumber, header.colName, nil)
+        view.PlaceNameLabels(header.colNumber2, header.colName2, nil)
+        view.PaintSortLabels(true)        -- 머리글 정렬 단추도 숨긴다
         footer.empty:Show()
         footer.announce:Hide()            -- 기록이 없으면 올릴 것도 없다
         footer.summary:SetText(L.hintEmpty)
@@ -3847,6 +4092,10 @@ local function ShareClaims()
         Say(L.shareNoReserves)
         return
     end
+    -- 2026-12-07 "먹은거 (받음) 말고 (O) (X) 로": 득이 하나라도 기록된 판이면 받은 선입은 (O), 아직이면 (X).
+    -- 던전 전 판, 다음 판, 아직 아무것도 안 나온 판은 모두 (X)라서 붙이지 않는다. 메모로만 적은 선입(템 아이디
+    -- 없음)은 받았는지 알 수 없어서 붙이지 않는다(코드 검토 뒤). 모의 시험: test_reserve_text.py
+    local marks = session ~= nil and #(session.items or {}) > 0
     local byOwner, order = {}, {}
     for _, claim in ipairs(claims) do
         local who = claim.owner or claim.name or "?"
@@ -3861,8 +4110,8 @@ local function ShareClaims()
             -- 메모로만 적은 선입도 템 이름처럼 [ ]로 감싼다("[막넴 지팡이]"). 이미 감싸 적었으면 그대로.
             what = claim.note:find("^%[.*%]$") and claim.note or ("[" .. claim.note .. "]")
         end
-        if claim.done then
-            what = what .. " " .. L.shareGot      -- 이미 받은 선입
+        if marks and claim.id then
+            what = what .. " " .. (claim.done and L.shareGot or L.shareNotGot)
         end
         table.insert(byOwner[who], what)
     end
@@ -4735,6 +4984,9 @@ events:SetScript("OnEvent", function(self, event, arg)
         end
         CheckInstance()
         copyCheckPending = InstanceInfo() ~= nil
+        if event == "PLAYER_ENTERING_WORLD" then
+            view.FillRolledBoe(db.session)    -- 이미 빠진 착귀를 전리품 주사위 기록에서 한 번 채운다(2026-12-08)
+        end
         Refresh()
     elseif event == "GROUP_ROSTER_UPDATE" then
         CheckInstance()
@@ -4833,22 +5085,32 @@ end
 ns.MyKey = view.Me
 ns.MatchClaim = MatchClaim            -- Trades.lua: 거래로 넘긴 템을 받은 사람의 선입과 맞춘다
 
--- 채팅으로 부른 판(2026-12-06): 그 템의 내 기록(MarkTarget, 보관 먼저)에 부른 판을 붙이고 그 기록을 돌려준다.
--- 없으면 nil. 모의 시험: tests/LootCount/test_count_by_call.py (mark_call)
+-- 채팅으로 부른 판(2026-12-06): 그 템의 내 기록(MarkTarget, 보관 먼저)에 부른 판을 붙이고 그 기록과 부르기 전
+-- 값(view.CallState)을 돌려준다. 없으면 nil. 모의 시험: tests/LootCount/test_count_by_call.py (mark_call)
 ns.MarkCall = function(link, kind, test)
     local session, id = ActiveSession(test), LinkID(link)
     local target = session and id and view.MarkTarget(session, id, false)
     if not target then
         return nil
     end
+    local before = view.CallState(target)
     view.SetCall(target, kind)
     Refresh()
-    return target
+    return target, before
 end
 
--- 고른 기록에 부른 판을 붙인다([부르기], 판 종류 버튼).
+-- 고른 기록에 부른 판을 붙인다([부르기], 판 종류 버튼). 부르기 전 값을 돌려준다.
 ns.SetCall = function(item, kind)
+    local before = view.CallState(item)
     view.SetCall(item, kind)
+    Refresh()
+    return before
+end
+
+-- 기록을 부르기 전 값으로 되살린다(주사위 창에서 판의 템을 바꿀 때 그 판이 부른 앞 템 기록, Rolls.lua ChangeItem).
+ns.RestoreCall = function(item, before)
+    before = before or {}
+    item.call, item.manual, item.noCount, item.offspec = before.call, before.manual, before.noCount, before.offspec
     Refresh()
 end
 

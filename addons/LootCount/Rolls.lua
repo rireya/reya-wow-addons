@@ -96,6 +96,12 @@ local EN = {
     ROLL_CALL_OFF = "Call for off spec",
     ROLL_CALL_ALL = "Call for everyone",
     ROLL_CALL_HELD = "held",
+    ROLL_ITEM_MENU = "Change this round's item",
+    ROLL_ITEM_MINE = "Your items in this record",
+    ROLL_ITEM_RECENT = "Recently linked",
+    ROLL_ITEM_NONE = "No items to pick.",
+    ROLL_ITEM_TIP = "Click: change the item · Shift-click: link in chat",
+    ROLL_ITEM_LOCKED = "Can't change: the round moved on, was announced, or the item went out.",
     ROLL_TIED_OUT = "Tied out",
     ROLL_FLAG_TIED_OUT = "tied out",
     ROLL_FLAG_NOT_TIED = "not in the tie",
@@ -198,6 +204,12 @@ local KO = {
     ROLL_CALL_OFF = "부특으로 부르기",
     ROLL_CALL_ALL = "전원으로 부르기",
     ROLL_CALL_HELD = "보관",
+    ROLL_ITEM_MENU = "판의 템 바꾸기",
+    ROLL_ITEM_MINE = "내 몫 (이 기록)",
+    ROLL_ITEM_RECENT = "최근 링크",
+    ROLL_ITEM_NONE = "고를 템이 없습니다.",
+    ROLL_ITEM_TIP = "누르면 템 바꾸기 · Shift+클릭: 채팅에 링크",
+    ROLL_ITEM_LOCKED = "지난 판, 공지한 판, 넘긴 템은 바꿀 수 없습니다.",
     ROLL_TIED_OUT = "동수 탈락",
     ROLL_FLAG_TIED_OUT = "동수 탈락",
     ROLL_FLAG_NOT_TIED = "동수자 아님",
@@ -259,6 +271,8 @@ local round                           -- 지금 판
 local pastRounds = {}
 local PAST_ROUNDS, PAST_ROUND_SECONDS = 20, 300
 local lastItem                        -- { link, at, kind, sent } 그룹 채팅에 마지막으로 올라온 템 링크(OnGroupChat)
+local recentLinks = {}                -- 그룹 채팅에 올라온 템 링크(새것부터, 템 바꾸기 메뉴, RememberLink)
+local RECENT_LINKS = 8
 local rollPattern                     -- RANDOM_ROLL_RESULT로 만든 패턴(없으면 false)
 local frame
 local rows = {}
@@ -540,17 +554,33 @@ local function NewRound(item, mode, tieOut, kind, from)
         item = item, kind = kind, mode = mode or ModeFor(kind), tieOut = tieOut,
         record = from.record, source = from.source, test = test,
         explicit = from.explicit == true, records = from.records or {}, only = from.only,
+        marked = from.marked, markedBefore = from.markedBefore, markedCall = from.markedCall,
     }
 end
 
 -- 판의 기록에 부른 판을 붙인다(2026-12-06): 고른 판은 그 기록, 채팅 판은 처음 붙인 내 기록(없으면 MarkCall이
 -- 보관 먼저 골라 주고, 판이 기억한다), 시체 판은 그 판 동안 기록된 템(records). 아직 받지 않은 시체 템은 받을 때
 -- AddLoot가 붙인다. 모의 시험: tests/LootCount/test_raid_rolls.py (set_kind_call)
+-- 이 판이 부른 판을 처음 붙인 기록과 그 전 값(view.CallState)을 적어 둔다(2026-12-07 코드 검토 뒤). 판의 템을
+-- 바꾸면(ChangeItem) 이 기록만 그 값으로 되살린다. 앞 판이 붙인 부른 판을 이어 받은 기록(CarryFrom)은 이 판이 다시
+-- 붙이기 전까지 적지 않는다. call은 이 판이 그 기록에 마지막으로 붙인 종류다(markedCall: 그 뒤 손으로 바꿨는지
+-- 볼 때 쓴다, 두 번째 검토 뒤). 모의 시험: tests/LootCount/test_raid_rolls.py (note_mark)
+local function NoteMark(record, before, call)
+    if record and before and round.marked ~= record then
+        round.marked, round.markedBefore = record, before
+    end
+    if record and round.marked == record then
+        round.markedCall = call
+    end
+end
+
 local function MarkRound()
     if not round.record and round.source ~= "corpse" and round.item and ns.MarkCall then
-        round.record = ns.MarkCall(round.item, round.kind, round.test)
+        local record, before = ns.MarkCall(round.item, round.kind, round.test)
+        round.record = record
+        NoteMark(record, before, round.kind)
     elseif round.record and ns.SetCall then
-        ns.SetCall(round.record, round.kind)
+        NoteMark(round.record, ns.SetCall(round.record, round.kind), round.kind)
     end
     for _, record in ipairs(round.records) do
         if record ~= round.record and ns.SetCall then
@@ -569,6 +599,18 @@ end
 local function SameItem(a, b)
     local id = ItemIDOf(a)
     return id ~= nil and id == ItemIDOf(b)
+end
+
+-- 그룹 채팅에 올라온 템 링크를 템 바꾸기 메뉴에 남긴다(2026-12-07). 같은 템(아이디)은 하나만, 새것부터 8개.
+-- 모의 시험: tests/LootCount/test_raid_rolls.py (remember_link)
+local function RememberLink(link)
+    for index = #recentLinks, 1, -1 do
+        if SameItem(recentLinks[index], link) then
+            table.remove(recentLinks, index)
+        end
+    end
+    table.insert(recentLinks, 1, link)
+    recentLinks[RECENT_LINKS + 1] = nil
 end
 
 -- 판의 템이 이미 누군가에게 갔는지(두 번째 코드 검토 뒤 2026-12-06): 그 판 동안 기록된 템(records, 시체에서
@@ -597,6 +639,11 @@ local function CarryFrom(link, from)
         local _, winner = Rank()
         if not winner or (winner.key ~= (ns.MyKey and ns.MyKey()) and not record.held) then
             from.record = record
+            -- 승자 없는 판의 부른 판은 새 판이 이어 받는다(템을 바꾸면 처음 값으로 되살리게). 승자가 있으면 그 판의
+            -- 것이라 잇지 않는다(코드 검토 뒤 2026-12-07: 늦은 굴림이 연 판의 템을 바꿔도 앞 판의 부른 판은 둔다).
+            if not winner and round.marked == record then
+                from.marked, from.markedBefore, from.markedCall = round.marked, round.markedBefore, round.markedCall
+            end
         end
     end
     return from
@@ -718,7 +765,7 @@ local function CallItem(item, kind)
     ns.SendLines({ ns.CallLine and ns.CallLine(item.link, kind, test) or item.link }, test)
     NewRound(item.link, nil, nil, kind, { record = item, source = "pick", test = test, explicit = true })
     if ns.SetCall then
-        ns.SetCall(item, kind)
+        NoteMark(item, ns.SetCall(item, kind), kind)
     end
     RefreshRolls()
 end
@@ -749,6 +796,94 @@ local function OpenCallMenu(owner)
             entry:CreateButton(L.ROLL_CALL_ALL, function()
                 CallItem(item, "all")
             end)
+        end
+    end)
+end
+
+-- 판의 템 바꾸기(2026-12-07 사용자 질문 "아이템 변경도 없던데?", 설계: docs/LootCount/plans/2026-12-07-roll-item-change-design.md).
+-- 바꿀 수 있는 판: 지금 판이 있고, 지난 판(닫힘·잠김)이 아니고, 템이 아직 안 갔고, 내가 이겨 마무리한 판이 아니고,
+-- 결과를 공지한 판이 아니다(코드 검토 뒤: 공지한 승자에게 넘길 템의 부른 판이 지워지지 않게).
+-- 모의 시험: tests/LootCount/test_raid_rolls.py (can_change_item, change_item)
+local function CanChangeItem()
+    return round ~= nil and not PastLocked() and not HandedOut(round) and not round.resolved and not round.announced
+end
+
+-- 판의 템만 바꾼다(굴림, 종류, 규칙은 그대로이고 채팅은 올리지 않는다). record는 내 몫에서 고른 기록(링크면 nil),
+-- target은 메뉴를 연 때의 판(그새 새 판이 열렸으면 하지 않는다). 이 판이 부른 판을 붙인 앞 템 기록(NoteMark)은
+-- 이 판이 붙인 그대로일 때만 부르기 전 값으로 되살린다. 그 뒤 본 창에서 1득·0득을 손으로 바꿨으면 그 값이 이긴다
+-- (마지막에 한 것이 이긴다, 두 번째 검토 뒤: 판 종류와 비교하던 것을 markedCall로). 부른 판이면 새 템에 붙인다(MarkRound:
+-- 고른 기록, 링크면 그 템의 내 기록 중 보관 먼저). 내 몫에서 고르면 고른 판이다(내가 이기면 그 기록의 보관을 푼다).
+-- 링크로 고르면 출처는 그대로다(시체 판은 시체 판). 마지막 링크가 앞 템이면 따라가서, 늦은 굴림이 연 새 판이 앞 템이
+-- 되지 않게 한다.
+local function ChangeItem(link, record, target)
+    if round ~= target or not CanChangeItem()
+        or (SameItem(round.item, link) and (record == nil or record == round.record)) then
+        return
+    end
+    local old = round.record
+    if old and old ~= record and round.marked == old then
+        local untouched = old.call == round.markedCall and old.manual == nil and old.noCount == nil
+            and old.offspec == nil
+        if untouched and ns.RestoreCall then
+            ns.RestoreCall(old, round.markedBefore)
+        end
+        round.marked, round.markedBefore, round.markedCall = nil, nil, nil
+    end
+    if lastItem and round.item and SameItem(lastItem.link, round.item) then
+        lastItem.link = link
+    end
+    round.item, round.record = link, record
+    if record then
+        round.source = "pick"
+    end
+    if round.explicit then
+        MarkRound()
+    end
+    RefreshRolls()
+end
+
+-- 템 줄을 누르면 뜨는 메뉴: 내 몫(이 기록, [부르기]와 같은 목록)과 최근 링크(내 몫에 있는 템은 빼고).
+local function OpenItemMenu(owner)
+    if not (CanChangeItem() and MenuUtil and MenuUtil.CreateContextMenu) then
+        return
+    end
+    local target = round
+    local mine = ns.MyItems and ns.MyItems(round.test) or {}
+    local links = {}
+    for _, link in ipairs(recentLinks) do
+        local owned = false
+        for _, item in ipairs(mine) do
+            owned = owned or SameItem(item.link, link)
+        end
+        if not owned then
+            table.insert(links, link)
+        end
+    end
+    MenuUtil.CreateContextMenu(owner, function(_, root)
+        root:CreateTitle(L.ROLL_ITEM_MENU)
+        if #mine == 0 and #links == 0 then
+            root:CreateTitle(L.ROLL_ITEM_NONE)
+            return
+        end
+        if #mine + #links > CALL_MENU_ROWS and root.SetScrollMode then
+            root:SetScrollMode(CALL_MENU_ROWS * 20)
+        end
+        if #mine > 0 then
+            root:CreateTitle(L.ROLL_ITEM_MINE)
+            for _, item in ipairs(mine) do
+                root:CreateButton(item.link .. (item.held and ("  " .. HELD_COLOR .. L.ROLL_CALL_HELD .. "|r") or ""),
+                    function()
+                        ChangeItem(item.link, item, target)
+                    end)
+            end
+        end
+        if #links > 0 then
+            root:CreateTitle(L.ROLL_ITEM_RECENT)
+            for _, link in ipairs(links) do
+                root:CreateButton(link, function()
+                    ChangeItem(link, nil, target)
+                end)
+            end
         end
     end)
 end
@@ -847,7 +982,7 @@ local function CreateRollFrame()
     end, { L.ROLL_CALL_TIP, L.ROLL_CALL_TIP_LINE, L.ROLL_CALL_TIP_LINE2 })
     ui.call:SetPoint("RIGHT", ui.kind, "LEFT", -4, 0)
 
-    -- 템 링크: 마우스를 올리면 템 툴팁, Shift+클릭하면 채팅에 링크
+    -- 템 링크: 마우스를 올리면 템 툴팁, Shift+클릭하면 채팅에 링크, 그냥 누르면 템 바꾸기 메뉴(2026-12-07)
     ui.item = CreateFrame("Button", nil, frame)
     ui.item:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -27)
     ui.item:SetSize(ROLL_WIDTH - 20, 16)
@@ -855,17 +990,29 @@ local function CreateRollFrame()
     ui.itemText:SetPoint("LEFT", ui.item, "LEFT", 0, 0)
     ui.itemText:SetWidth(ROLL_WIDTH - 20)
     ui.item:SetScript("OnEnter", function(self)
-        local hyperlink = round and round.item and round.item:match("|H(item:[^|]+)|h")
-        if hyperlink then
-            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
-            GameTooltip:SetHyperlink(hyperlink)
-            GameTooltip:Show()
+        if not round then
+            return
         end
+        local hyperlink = round.item and round.item:match("|H(item:[^|]+)|h")
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMLEFT")
+        if hyperlink then
+            GameTooltip:SetHyperlink(hyperlink)
+        else
+            GameTooltip:SetText(L.ROLL_NO_ITEM, 1, 1, 1)
+        end
+        if CanChangeItem() then
+            GameTooltip:AddLine(L.ROLL_ITEM_TIP, 0.8, 0.8, 0.8)
+        else
+            GameTooltip:AddLine(L.ROLL_ITEM_LOCKED, 1, 0.5, 0.5)
+        end
+        GameTooltip:Show()
     end)
     ui.item:SetScript("OnLeave", ns.HideTooltip)
-    ui.item:SetScript("OnClick", function()
+    ui.item:SetScript("OnClick", function(self)
         if round and round.item and IsModifiedClick("CHATLINK") then
             ns.InsertLink(round.item)
+        elseif round then
+            OpenItemMenu(self)
         end
     end)
 
@@ -938,7 +1085,8 @@ local function CreateRollFrame()
             local only = RematchOnly(winner, tied, out)
             round.resolved = true
             NewRound(round.item, round.mode, round.tieOut, round.kind, { record = round.record, source = round.source,
-                test = round.test, explicit = round.explicit, records = round.records, only = only })
+                test = round.test, explicit = round.explicit, records = round.records, only = only,
+                marked = round.marked, markedBefore = round.markedBefore, markedCall = round.markedCall })
             RefreshRolls()
         end
     end, { L.ROLL_NEW_ROUND, L.ROLL_NEW_ROUND_TIP, L.ROLL_NEW_ROUND_TIP2 })
@@ -1164,12 +1312,13 @@ end
 -- (locked: 종류 버튼·규칙 메뉴만, 굴림은 그 판으로. 설계 4-2. 코드 검토 뒤: 앞 템 이야기로 올린 내 링크에 막
 -- 부른 판이 닫혀 굴림이 엉뚱한 템 판으로 가지 않게).
 -- 모의 시험: test_raid_rolls.py (chat_kind, last_item_kind, was_sent, chat_call, adjust_round, carry_from,
--- link_effect, same_item)
+-- link_effect, same_item, remember_link)
 local function OnGroupChat(text, author)
     local link = ns.ItemLink(text)
     if not link then
         return
     end
+    RememberLink(link)                -- 템 바꾸기 메뉴의 최근 링크(2026-12-07)
     local now = GetTime()
     local mine = type(author) == "string" and ns.MyKey ~= nil and ns.KeyOf(author) == ns.MyKey()
     local sent = mine and ns.WasSent ~= nil and ns.WasSent(text)
