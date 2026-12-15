@@ -55,12 +55,26 @@ local TANK_FORMS = { [5] = true, [8] = true, [18] = true }
 local RIGHTEOUS_FURY = 25780
 -- 돌진 뒤 태세를 바꾸는 시간을 준 다음에 소리를 낸다.
 local TANK_STATE_GRACE_SECONDS = 2
--- 도발, 포효, 조롱의 일격이다. 등급마다 ID가 다를 수 있어 이름으로 비교한다.
-local TAUNT_SPELL_IDS = { 355, 6795, 694 }
+-- 직업별 도발 기술을 권하는 순서다. 하나가 실패하면 그다음 준비된 것을 권한다(2026-12-15 사용자: 실패하면
+-- 다른 도발 스킬로 또 도발해야 한다). 칸마다 그 기술의 등급별 ID이고(WhatsTraining 포에버 자료), 시전은
+-- 이름으로 비교한다. 성기사는 포에버에 도발이 없다.
+local TAUNTS = {
+    WARRIOR = {
+        { 355 },                                -- 도발
+        { 694, 7400, 7402, 20559, 20560 },      -- 조롱의 일격
+        { 1161 },                               -- 도전의 외침
+    },
+    DRUID = {
+        { 6795 },                               -- 포효
+        { 5209 },                               -- 도전의 포효
+    },
+}
+-- 이보다 긴 재사용 대기만 진짜 대기로 본다. 그 안은 전역 재사용 대기(GCD)라 곧 쓸 수 있다.
+local GCD_SECONDS = 1.5
 -- UnitThreatSituation 값이다. 1은 탱커보다 위협이 높은 상태, 2 이상은 몹에게 맞는 상태다.
 local STATUS_HAS_AGGRO = 2
 
--- 태세·버프 경고, 어그로 경보, 위협 경보, 도발 결과, 자동 공격 꺼짐, 대상 방향 순서로 한 줄씩 나온다.
+-- 태세·버프 경고, 어그로 경보, 위협 경보, 도발 결과·어그로 뺏김, 자동 공격 꺼짐, 대상 방향 순서로 한 줄씩 나온다.
 -- 딜러 어그로와 위협 경보까지 소리를 내면 던전에서 몇 초마다 울려서, 어그로는 힐러만 소리를 낸다.
 -- 자동 공격 꺼짐도 소리를 내지 않는다. 대상 방향은 다른 경보와 헷갈리지 않게 자명종 소리를 쓴다
 -- (그 소리가 없는 게임이면 공격대 경보 소리).
@@ -72,6 +86,8 @@ local ALERTS = {
     threat = { line = 3, r = 1, g = 0.82, b = 0 },
     tauntHit = { line = 4, r = 0.3, g = 1, b = 0.3 },
     tauntMiss = { line = 4, r = 1, g = 0.2, b = 0.2, sound = SOUNDKIT.UI_RAID_BOSS_WHISPER_WARNING },
+    -- 어그로 뺏김도 "도발을 눌러라"는 뜻이라 도발 실패와 같은 소리를 낸다.
+    aggroLost = { line = 4, r = 1, g = 0.2, b = 0.2, sound = SOUNDKIT.UI_RAID_BOSS_WHISPER_WARNING },
     attackOff = { line = 5, r = 1, g = 0.2, b = 0.2 },
     behind = { line = 6, r = 1, g = 0.2, b = 0.2, sound = SOUNDKIT.ALARM_CLOCK_WARNING_3 or SOUNDKIT.RAID_WARNING },
 }
@@ -101,6 +117,10 @@ local EN = {
     THREAT = "%s at %d%% threat",
     TAUNT_HIT = "Taunt landed",
     TAUNT_FAILED = "Taunt failed!",
+    NO_OTHER_TAUNT = "(no other taunt ready)",
+    AGGRO_LOST = "Aggro lost!",
+    TANK_TAG = "(tank)",
+    NO_TAUNT_READY = "(no taunt ready)",
     ATTACK_OFF = "Auto attack off!",
     BEHIND = "Not facing target!",
     NOT_DEFENSIVE_STANCE = "Not in Defensive Stance!",
@@ -133,11 +153,13 @@ local EN = {
     STATUS_WARN = "Threat alert at %s%%, unreadable reads: %d",
     STATUS_ALERTS = "Auto attack alert: %s, pull check list: %s",
     STATUS_BEHIND = "Facing alert: %s, facing errors read: %d, unreadable errors: %d",
-    STATUS_COMMANDS = "/tankalert test, on, off, auto, warn <number>, attack, facing, pull, move, move reset",
+    STATUS_LOST = "Aggro lost alert: %s",
+    STATUS_COMMANDS = "/tankalert test, on, off, auto, warn <number>, attack, facing, lost, pull, move, move reset",
     WARN_SET = "Threat alert at %s%%",
     WARN_RANGE = "Enter a threat alert value between %d and %d.",
     ATTACK_ALERT_SET = "Auto attack alert: %s",
     BEHIND_ALERT_SET = "Facing alert: %s",
+    LOST_ALERT_SET = "Aggro lost alert: %s",
     PULL_CHECK_SET = "Pull check list: %s",
     PULL_RESET = "Pull check reset to default (centered below alerts).",
     PULL_MOVE_AGAIN = "Drag the pull check, then type /tankalert move again to lock it.",
@@ -158,14 +180,17 @@ local EN = {
     ATTACK_NOTE = "In combat, shows red text if auto attack is off for over %s seconds.",
     BEHIND_ALERT = "Facing alert",
     BEHIND_NOTE = "When standing, red text and sound if not facing your tank target.",
+    LOST_ALERT = "Aggro lost alert",
+    LOST_NOTE = "Red text and sound when someone takes your target, with a ready taunt.",
     PULL_CHECK = "Pull check list",
     PULL_NOTE = "Out of combat in dungeons, shows party mana as a vertical list.",
     COMMANDS_HEADING = "Commands",
     COMMAND_LIST = "/tankalert\n/tankalert test\n/tankalert auto · on · off\n/tankalert warn <number>\n"
-        .. "/tankalert attack\n/tankalert facing\n/tankalert pull\n/tankalert move\n/tankalert move reset",
+        .. "/tankalert attack\n/tankalert facing\n/tankalert lost\n/tankalert pull\n/tankalert move\n"
+        .. "/tankalert move reset",
     COMMAND_HELP = "Show current status\nPreview alerts\nSet when to alert\nSet threat alert level\n"
-        .. "Turn auto attack alert on/off\nTurn facing alert on/off\nTurn pull check list on/off\n"
-        .. "Move pull check (type again to lock)\nReset pull check position",
+        .. "Turn auto attack alert on/off\nTurn facing alert on/off\nTurn aggro lost alert on/off\n"
+        .. "Turn pull check list on/off\nMove pull check (type again to lock)\nReset pull check position",
 }
 local KO = {
     -- PREFIX와 TITLE은 두 언어 모두 EN 값을 쓴다.
@@ -176,6 +201,10 @@ local KO = {
     THREAT = "%s 위협 %d%%",
     TAUNT_HIT = "도발 성공",
     TAUNT_FAILED = "도발 실패!",
+    NO_OTHER_TAUNT = "(다른 도발 대기 중)",
+    AGGRO_LOST = "어그로 뺏김!",
+    TANK_TAG = "(탱커)",
+    NO_TAUNT_READY = "(도발 대기 중)",
     ATTACK_OFF = "자동 공격 꺼짐!",
     BEHIND = "대상 방향 틀림!",
     NOT_DEFENSIVE_STANCE = "방어 태세 아님!",
@@ -208,11 +237,13 @@ local KO = {
     STATUS_WARN = "위협 경보 기준: %s%%, 읽지 못한 값: %d회",
     STATUS_ALERTS = "자동 공격 꺼짐 경보: %s, 풀 체크 줄: %s",
     STATUS_BEHIND = "대상 방향 경보: %s, 방향 오류 읽음: %d회, 못 읽은 오류: %d회",
-    STATUS_COMMANDS = "/tankalert test, on, off, auto, warn 숫자, attack, facing, pull, move, move reset",
+    STATUS_LOST = "어그로 뺏김 경보: %s",
+    STATUS_COMMANDS = "/tankalert test, on, off, auto, warn 숫자, attack, facing, lost, pull, move, move reset",
     WARN_SET = "위협 경보 기준: %s%%",
     WARN_RANGE = "위협 경보 기준은 %d에서 %d 사이로 입력해 주세요.",
     ATTACK_ALERT_SET = "자동 공격 꺼짐 경보: %s",
     BEHIND_ALERT_SET = "대상 방향 경보: %s",
+    LOST_ALERT_SET = "어그로 뺏김 경보: %s",
     PULL_CHECK_SET = "풀 체크 줄: %s",
     PULL_RESET = "풀 체크를 처음 자리(경보 줄 아래 가운데)로 되돌렸습니다.",
     PULL_MOVE_AGAIN = "풀 체크를 끌어서 옮긴 뒤 /tankalert move 를 다시 입력하면 고정됩니다.",
@@ -233,14 +264,17 @@ local KO = {
     ATTACK_NOTE = "전투 중 자동 공격이 %s초 넘게 꺼져 있으면 빨간 글자로 알립니다.",
     BEHIND_ALERT = "대상 방향 경보",
     BEHIND_NOTE = "서 있을 때 탱킹 대상이 앞에 없으면 소리와 빨간 글자로 알립니다.",
+    LOST_ALERT = "어그로 뺏김 경보",
+    LOST_NOTE = "탱킹하던 대상을 남이 가져가면 소리와 빨간 글자로 알리고 쓸 도발을 보여 줍니다.",
     PULL_CHECK = "풀 체크 줄",
     PULL_NOTE = "파티 던전에서 전투 밖일 때 파티원 마나를 세로 목록으로 보여 줍니다.",
     COMMANDS_HEADING = "명령어",
     COMMAND_LIST = "/tankalert\n/tankalert test\n/tankalert auto · on · off\n/tankalert warn 숫자\n"
-        .. "/tankalert attack\n/tankalert facing\n/tankalert pull\n/tankalert move\n/tankalert move reset",
+        .. "/tankalert attack\n/tankalert facing\n/tankalert lost\n/tankalert pull\n/tankalert move\n"
+        .. "/tankalert move reset",
     COMMAND_HELP = "지금 상태 보기\n경보 미리보기\n켜는 때 바꾸기\n위협 경보 기준 바꾸기\n"
-        .. "자동 공격 꺼짐 경보 켜기·끄기\n대상 방향 경보 켜기·끄기\n풀 체크 줄 켜기·끄기\n"
-        .. "풀 체크 위치 옮기기 (다시 입력하면 고정)\n풀 체크 위치 처음으로",
+        .. "자동 공격 꺼짐 경보 켜기·끄기\n대상 방향 경보 켜기·끄기\n어그로 뺏김 경보 켜기·끄기\n"
+        .. "풀 체크 줄 켜기·끄기\n풀 체크 위치 옮기기 (다시 입력하면 고정)\n풀 체크 위치 처음으로",
 }
 local L = setmetatable(GetLocale() == "koKR" and KO or {}, { __index = EN })
 
@@ -263,9 +297,13 @@ local MODE_NAMES = { auto = L.MODE_AUTO, on = L.MODE_ON, off = L.MODE_OFF }
 local members = {}
 local aggroLevels = {}
 local repeatUntil = {}
-local tauntNames = {}
+-- 내 직업의 도발 이름 → TAUNTS 순서 번호
+local tauntIndexes = {}
 local targetWarned = false
-local tauntDeadline
+-- 판단 중인 도발: 결과를 기다리는 끝 시각, 시전 시각, 쓴 기술의 순서 번호
+local tauntDeadline, tauntAt, tauntUsed
+-- 지금 대상을 내가 탱킹하는 것을 본 뒤인지. 그 뒤에 탱킹이 끝나면 어그로 뺏김이다.
+local heldTarget = false
 local tankStateShown = false
 local tankStateSoundPlayed = false
 local tankStateMissingSince
@@ -372,6 +410,9 @@ local function InitDB()
     if TankAlertDB.behindAlert == nil then
         TankAlertDB.behindAlert = true
     end
+    if TankAlertDB.lostAlert == nil then
+        TankAlertDB.lostAlert = true
+    end
     if TankAlertDB.pullCheck == nil then
         TankAlertDB.pullCheck = true
     end
@@ -410,13 +451,15 @@ local function Present(kind, text, keepShown, silent)
     end
 end
 
-local function ShowAlert(kind, text, keepShown)
+-- delay는 도발 성공까지 걸린 ms다. 판단 시간(TAUNT_CHECK_SECONDS)이 맞는지 저장 파일로 본다.
+local function ShowAlert(kind, text, keepShown, delay)
     Present(kind, text, keepShown)
     local log = TankAlertDB.log
     table.insert(log, {
         time = time(),
         kind = kind,
         text = text,
+        delay = delay,
         instance = IsInInstance() and GetInstanceInfo() or nil,
     })
     if #log > LOG_SIZE then
@@ -964,6 +1007,92 @@ local function SetPullMoving(moving)
     end
 end
 
+-- 등급이 있는 기술은 배운 것 중 가장 높은 등급의 ID를 돌려준다.
+local function KnownRank(ranks)
+    for index = #ranks, 1, -1 do
+        if IsPlayerSpell(ranks[index]) then
+            return ranks[index]
+        end
+    end
+end
+
+-- 진짜 재사용 대기 중인지. isActive와 isOnGCD는 숨김 값이 아니라고 엘스미어가 적어 두었다. isOnGCD는 쿨다운
+-- 이벤트 밖에서 비어 있을 수 있어서, 그때는 대기 시간이 GCD보다 길 때만 대기로 본다. 모르면 준비된 것으로
+-- 본다(권하지 않는 것보다 낫다). 읽히는지 게임에서 확인하려고 센다.
+local function IsOnCooldown(spellID)
+    local info = C_Spell.GetSpellCooldown(spellID)
+    if not info then
+        return false
+    end
+    local active, onGCD, duration = info.isActive, info.isOnGCD, info.duration
+    CountRead("tauntCooldown", active)
+    CountRead("tauntCooldownGCD", onGCD)
+    local durationReadable = not issecretvalue(duration) and type(duration) == "number"
+    if active == nil and durationReadable then
+        active = duration > 0
+    end
+    if not IsTrue(active) or issecretvalue(onGCD) then
+        return false
+    end
+    if onGCD == false then
+        return true
+    end
+    return onGCD == nil and durationReadable and duration > GCD_SECONDS
+end
+
+-- 권하는 순서에서 usedIndex(방금 쓴 것)를 빼고, 배웠고 재사용 대기가 아닌 첫 도발의 이름.
+local function NextTaunt(usedIndex)
+    for index, ranks in ipairs(TAUNTS[playerClass]) do
+        if index ~= usedIndex then
+            local spellID = KnownRank(ranks)
+            if spellID and not IsOnCooldown(spellID) then
+                return C_Spell.GetSpellName(spellID)
+            end
+        end
+    end
+end
+
+-- 경보 글 뒤에 쓸 도발을 붙인다. 도발이 없는 직업(성기사)은 글을 그대로 둔다.
+local function TauntAdvice(usedIndex, text)
+    if not TAUNTS[playerClass] then
+        return text
+    end
+    local name = NextTaunt(usedIndex)
+    if name then
+        return text .. " → " .. name
+    end
+    return text .. " " .. (usedIndex and L.NO_OTHER_TAUNT or L.NO_TAUNT_READY)
+end
+
+-- 지금 대상을 탱킹 중인 다른 파티·공격대원. 없으면 대상의 대상(펫이나 NPC일 수 있다).
+local function FindTargetHolder()
+    local units, count = PARTY_UNITS, GetNumSubgroupMembers()
+    if IsInRaid() then
+        units, count = RAID_UNITS, GetNumGroupMembers()
+    end
+    for index = 1, count do
+        local unit = units[index]
+        if IsOtherPlayer(unit) then
+            local readable, isTanking = ReadTargetThreat(unit)
+            if readable and isTanking then
+                return unit
+            end
+        end
+    end
+    if IsOtherPlayer("targettarget") then
+        return "targettarget"
+    end
+end
+
+-- 다른 탱커가 가져가도 똑같이 알리되 이름 뒤에 (탱커)를 붙인다(2026-12-15 사용자 선택).
+local function HolderLabel(unit)
+    local label = MemberLabel(unit)
+    if RoleOf(unit) == "TANK" then
+        return label .. " " .. L.TANK_TAG
+    end
+    return label
+end
+
 -- 전투 로그로 저항을 볼 수 없어서, 도발 뒤에도 내가 탱킹 중이 아니면 실패로 판단한다.
 local function CheckTaunt(now)
     if not tauntDeadline then
@@ -972,12 +1101,54 @@ local function CheckTaunt(now)
     local readable, isTanking = ReadTargetThreat("player")
     if readable and isTanking then
         tauntDeadline = nil
-        ShowAlert("tauntHit", L.TAUNT_HIT)
+        ShowAlert("tauntHit", L.TAUNT_HIT, false, math.floor((now - tauntAt) * 1000 + 0.5))
     elseif now >= tauntDeadline then
         tauntDeadline = nil
+        -- 실패를 알렸으니 같은 뺏김을 어그로 뺏김으로 또 울리지 않는다.
+        heldTarget = false
         if readable and not IsTargetDead() then
-            ShowAlert("tauntMiss", L.TAUNT_FAILED)
+            ShowAlert("tauntMiss", TauntAdvice(tauntUsed, L.TAUNT_FAILED))
         end
+    end
+end
+
+-- 지금 대상을 내가 탱킹하다가 아니게 되면 바로 알린다. 위협 표에서 아예 빠졌으면(몹이 돌아감, 위협이 지워짐)
+-- 가져간 사람이 보일 때만 알린다. 이미 도발을 눌러 결과를 기다리는 중이면 그 결과만 알린다.
+local function CheckAggroLost(now)
+    if not (TankAlertDB.lostAlert and IsWatching() and IsTrue(UnitAffectingCombat("player"))
+        and HasHostileTarget() and not IsPlayerDead()) then
+        heldTarget = false
+        return
+    end
+    if tauntDeadline then
+        return
+    end
+    local readable, isTanking = ReadTargetThreat("player")
+    if not readable then
+        return
+    end
+    if isTanking then
+        heldTarget = true
+        return
+    end
+    if not heldTarget then
+        return
+    end
+    local holder = FindTargetHolder()
+    if isTanking == nil and not holder then
+        return
+    end
+    heldTarget = false
+    local text = L.AGGRO_LOST
+    if holder then
+        text = text .. " " .. HolderLabel(holder)
+    end
+    text = TauntAdvice(nil, text)
+    -- 어그로가 오가도 소리와 기록은 REPEAT_SECONDS에 한 번만 내고, 그 사이에는 글자만 바꾼다.
+    if CanAlert("aggroLost", now, REPEAT_SECONDS) then
+        ShowAlert("aggroLost", text)
+    else
+        Present("aggroLost", text, false, true)
     end
 end
 
@@ -994,13 +1165,15 @@ local function OnSpellSucceeded(spellID)
         return
     end
     local name = C_Spell.GetSpellName(spellID)
-    if not (name and tauntNames[name]) then
+    local index = name and tauntIndexes[name]
+    if not index then
         return
     end
     -- 이미 탱킹 중인 몹에게 쓴 도발은 결과를 판단할 수 없다.
     local readable, isTanking = ReadTargetThreat("player")
     if readable and not isTanking and UnitCanAttack("player", "target") then
-        tauntDeadline = GetTime() + TAUNT_CHECK_SECONDS
+        tauntAt, tauntUsed = GetTime(), index
+        tauntDeadline = tauntAt + TAUNT_CHECK_SECONDS
     end
 end
 
@@ -1009,6 +1182,7 @@ local function Scan()
         SetTankStateWarning(nil)
         SetAttackWarning(false)
         SetBehindWarning(false)
+        heldTarget = false
         if not pullMoving then
             pullFrame:Hide()
         end
@@ -1016,6 +1190,7 @@ local function Scan()
     end
     local now = GetTime()
     CheckTaunt(now)
+    CheckAggroLost(now)
     CheckTankState(now)
     CheckAutoAttack(now)
     CheckBehind(now)
@@ -1028,12 +1203,20 @@ local function Scan()
 end
 
 local function LoadTauntNames()
-    for _, spellID in ipairs(TAUNT_SPELL_IDS) do
-        local name = C_Spell.GetSpellName(spellID)
-        if name then
-            tauntNames[name] = true
+    for index, ranks in ipairs(TAUNTS[playerClass] or {}) do
+        for _, spellID in ipairs(ranks) do
+            local name = C_Spell.GetSpellName(spellID)
+            if name then
+                tauntIndexes[name] = index
+            end
         end
     end
+end
+
+-- 미리보기에 쓸 도발 이름. 도발이 없는 직업은 전사 것을 보여 준다.
+local function PreviewTauntName(index)
+    local taunts = TAUNTS[playerClass] or TAUNTS.WARRIOR
+    return C_Spell.GetSpellName(taunts[index][1]) or "?"
 end
 
 local function ShowTest()
@@ -1042,7 +1225,7 @@ local function ShowTest()
         Present("threat", L.TEST_THREAT)
     end)
     C_Timer.After(2, function()
-        Present("tauntMiss", L.TAUNT_FAILED)
+        Present("tauntMiss", L.TAUNT_FAILED .. " → " .. PreviewTauntName(2))
     end)
     C_Timer.After(3, function()
         Present("tankState", TANK_STATE_WARNINGS[playerClass] or TANK_STATE_WARNINGS.WARRIOR)
@@ -1054,6 +1237,10 @@ local function ShowTest()
     end)
     C_Timer.After(5, function()
         Present("behind", L.BEHIND)
+    end)
+    -- 도발 줄(4번째)의 다른 경보다. 2초의 도발 실패가 사라진 뒤에 나온다.
+    C_Timer.After(6, function()
+        Present("aggroLost", L.AGGRO_LOST .. " " .. L.MEMBER .. " " .. L.TANK_TAG .. " → " .. PreviewTauntName(1))
     end)
 end
 
@@ -1085,6 +1272,7 @@ local function ShowStatus()
     Say(L.STATUS_ALERTS:format(TankAlertDB.attackAlert and L.ON or L.OFF,
         TankAlertDB.pullCheck and L.ON or L.OFF))
     Say(L.STATUS_BEHIND:format(TankAlertDB.behindAlert and L.ON or L.OFF, facingErrors, unreadableErrors))
+    Say(L.STATUS_LOST:format(TankAlertDB.lostAlert and L.ON or L.OFF))
     Say(L.STATUS_COMMANDS)
 end
 
@@ -1104,6 +1292,9 @@ SlashCmdList.TANKALERT = function(message)
     elseif command == "facing" or command == "behind" then   -- behind는 처음 이름이라 그대로 받는다
         TankAlertDB.behindAlert = not TankAlertDB.behindAlert
         Say(L.BEHIND_ALERT_SET:format(TankAlertDB.behindAlert and L.ON or L.OFF))
+    elseif command == "lost" then
+        TankAlertDB.lostAlert = not TankAlertDB.lostAlert
+        Say(L.LOST_ALERT_SET:format(TankAlertDB.lostAlert and L.ON or L.OFF))
     elseif command == "pull" then
         TankAlertDB.pullCheck = not TankAlertDB.pullCheck
         Say(L.PULL_CHECK_SET:format(TankAlertDB.pullCheck and L.ON or L.OFF))
@@ -1125,7 +1316,7 @@ end
 
 -------------------------------------------------------------------------------
 -- 설정 > 애드온 > 탱커 알림 (TankAlert)
--- 켜는 때, 위협 경보 기준, 경보 세 가지를 여기서 바꾼다. 화면에 무언가를 띄우는 버튼은
+-- 켜는 때, 위협 경보 기준, 경보 네 가지를 여기서 바꾼다. 화면에 무언가를 띄우는 버튼은
 -- 블리자드 설정 창을 먼저 닫고 다음 프레임에 실행한다(EllesmereUI와 같은 방식).
 -- 화면은 만들 때 다 채운다(설정 창이 처음 보일 때 OnShow만으로는 비어 보인다는
 -- ForeverDungeonJournal의 메모를 따랐다).
@@ -1263,7 +1454,7 @@ local function CreateSettingsPage()
         StepWarn(WARN_STEP)
     end)
 
-    -- 경보 세 가지
+    -- 경보 네 가지
     local alertsHeading = PageHeading(page, L.ALERTS_HEADING, warnNote, 0, -18)
     local attack = PageCheck(page, L.ATTACK_ALERT, L.ATTACK_NOTE:format(ATTACK_OFF_SECONDS))
     attack:SetPoint("TOPLEFT", alertsHeading, "BOTTOMLEFT", -4, -6)
@@ -1275,8 +1466,13 @@ local function CreateSettingsPage()
     behind:SetScript("OnClick", function(self)
         TankAlertDB.behindAlert = self:GetChecked() and true or false
     end)
+    local lost = PageCheck(page, L.LOST_ALERT, L.LOST_NOTE)
+    lost:SetPoint("TOPLEFT", behind, "BOTTOMLEFT", 0, -14)
+    lost:SetScript("OnClick", function(self)
+        TankAlertDB.lostAlert = self:GetChecked() and true or false
+    end)
     local pull = PageCheck(page, L.PULL_CHECK, L.PULL_NOTE)
-    pull:SetPoint("TOPLEFT", behind, "BOTTOMLEFT", 0, -14)
+    pull:SetPoint("TOPLEFT", lost, "BOTTOMLEFT", 0, -14)
     pull:SetScript("OnClick", function(self)
         TankAlertDB.pullCheck = self:GetChecked() and true or false
     end)
@@ -1301,6 +1497,7 @@ local function CreateSettingsPage()
         warnValue:SetText(TankAlertDB.warnPercent .. "%")
         attack:SetChecked(TankAlertDB.attackAlert == true)
         behind:SetChecked(TankAlertDB.behindAlert == true)
+        lost:SetChecked(TankAlertDB.lostAlert == true)
         pull:SetChecked(TankAlertDB.pullCheck == true)
     end
     Sync()
@@ -1348,9 +1545,9 @@ events:SetScript("OnEvent", function(self, event, first, second, third)
     elseif event == "PLAYER_LEAVE_COMBAT" then
         attacking = false
     elseif event == "PLAYER_TARGET_CHANGED" then
-        targetWarned, tauntDeadline, facingErrorAt = false, nil, nil
+        targetWarned, tauntDeadline, facingErrorAt, heldTarget = false, nil, nil, false
     elseif event == "PLAYER_REGEN_ENABLED" then
-        targetWarned, facingErrorAt = false, nil
+        targetWarned, facingErrorAt, heldTarget = false, nil, false
     elseif event == "GROUP_ROSTER_UPDATE" then
         wipe(aggroLevels)
     else
