@@ -55,9 +55,10 @@ local TANK_FORMS = { [5] = true, [8] = true, [18] = true }
 local RIGHTEOUS_FURY = 25780
 -- 돌진 뒤 태세를 바꾸는 시간을 준 다음에 소리를 낸다.
 local TANK_STATE_GRACE_SECONDS = 2
--- 직업별 도발 기술을 권하는 순서다. 하나가 실패하면 그다음 준비된 것을 권한다(2026-12-15 사용자: 실패하면
--- 다른 도발 스킬로 또 도발해야 한다). 칸마다 그 기술의 등급별 ID이고(WhatsTraining 포에버 자료), 시전은
--- 이름으로 비교한다. 성기사는 포에버에 도발이 없다.
+-- 직업별 도발 기술이다. 어그로 뺏김 때 이 순서에서 처음 준비된 것을 권한다. 도발 실패는 실패만 알리고
+-- 다음 기술은 말하지 않는다(2026-12-15 사용자: "도발 실패 후 하는 행동은 굳이 언급할 필요 없고").
+-- 칸마다 그 기술의 등급별 ID이고(WhatsTraining 포에버 자료), 시전은 이름으로 비교한다.
+-- 성기사는 포에버에 도발이 없다.
 local TAUNTS = {
     WARRIOR = {
         { 355 },                                -- 도발
@@ -85,9 +86,11 @@ local ALERTS = {
     near = { line = 3, r = 1, g = 0.82, b = 0 },
     threat = { line = 3, r = 1, g = 0.82, b = 0 },
     tauntHit = { line = 4, r = 0.3, g = 1, b = 0.3 },
-    tauntMiss = { line = 4, r = 1, g = 0.2, b = 0.2, sound = SOUNDKIT.UI_RAID_BOSS_WHISPER_WARNING },
+    -- 도발 경보는 공격대 경보 소리를 쓴다(2026-12-15 사용자 선택). 전에 쓴 보스 귓속말 소리
+    -- (UI_RAID_BOSS_WHISPER_WARNING)는 포에버에서 음량 1%라 들리지 않았고, DBM이 보스 전투 동안 끈다.
+    tauntMiss = { line = 4, r = 1, g = 0.2, b = 0.2, sound = SOUNDKIT.RAID_WARNING },
     -- 어그로 뺏김도 "도발을 눌러라"는 뜻이라 도발 실패와 같은 소리를 낸다.
-    aggroLost = { line = 4, r = 1, g = 0.2, b = 0.2, sound = SOUNDKIT.UI_RAID_BOSS_WHISPER_WARNING },
+    aggroLost = { line = 4, r = 1, g = 0.2, b = 0.2, sound = SOUNDKIT.RAID_WARNING },
     attackOff = { line = 5, r = 1, g = 0.2, b = 0.2 },
     behind = { line = 6, r = 1, g = 0.2, b = 0.2, sound = SOUNDKIT.ALARM_CLOCK_WARNING_3 or SOUNDKIT.RAID_WARNING },
 }
@@ -117,7 +120,6 @@ local EN = {
     THREAT = "%s at %d%% threat",
     TAUNT_HIT = "Taunt landed",
     TAUNT_FAILED = "Taunt failed!",
-    NO_OTHER_TAUNT = "(no other taunt ready)",
     AGGRO_LOST = "Aggro lost!",
     TANK_TAG = "(tank)",
     NO_TAUNT_READY = "(no taunt ready)",
@@ -201,7 +203,6 @@ local KO = {
     THREAT = "%s 위협 %d%%",
     TAUNT_HIT = "도발 성공",
     TAUNT_FAILED = "도발 실패!",
-    NO_OTHER_TAUNT = "(다른 도발 대기 중)",
     AGGRO_LOST = "어그로 뺏김!",
     TANK_TAG = "(탱커)",
     NO_TAUNT_READY = "(도발 대기 중)",
@@ -297,11 +298,11 @@ local MODE_NAMES = { auto = L.MODE_AUTO, on = L.MODE_ON, off = L.MODE_OFF }
 local members = {}
 local aggroLevels = {}
 local repeatUntil = {}
--- 내 직업의 도발 이름 → TAUNTS 순서 번호
-local tauntIndexes = {}
+-- 내 직업의 도발 이름(모든 등급)
+local tauntNames = {}
 local targetWarned = false
--- 판단 중인 도발: 결과를 기다리는 끝 시각, 시전 시각, 쓴 기술의 순서 번호
-local tauntDeadline, tauntAt, tauntUsed
+-- 판단 중인 도발: 결과를 기다리는 끝 시각과 시전 시각
+local tauntDeadline, tauntAt
 -- 지금 대상을 내가 탱킹하는 것을 본 뒤인지. 그 뒤에 탱킹이 끝나면 어그로 뺏김이다.
 local heldTarget = false
 local tankStateShown = false
@@ -1040,28 +1041,26 @@ local function IsOnCooldown(spellID)
     return onGCD == nil and durationReadable and duration > GCD_SECONDS
 end
 
--- 권하는 순서에서 usedIndex(방금 쓴 것)를 빼고, 배웠고 재사용 대기가 아닌 첫 도발의 이름.
-local function NextTaunt(usedIndex)
-    for index, ranks in ipairs(TAUNTS[playerClass]) do
-        if index ~= usedIndex then
-            local spellID = KnownRank(ranks)
-            if spellID and not IsOnCooldown(spellID) then
-                return C_Spell.GetSpellName(spellID)
-            end
+-- 권하는 순서에서 배웠고 재사용 대기가 아닌 첫 도발의 이름.
+local function NextTaunt()
+    for _, ranks in ipairs(TAUNTS[playerClass]) do
+        local spellID = KnownRank(ranks)
+        if spellID and not IsOnCooldown(spellID) then
+            return C_Spell.GetSpellName(spellID)
         end
     end
 end
 
 -- 경보 글 뒤에 쓸 도발을 붙인다. 도발이 없는 직업(성기사)은 글을 그대로 둔다.
-local function TauntAdvice(usedIndex, text)
+local function TauntAdvice(text)
     if not TAUNTS[playerClass] then
         return text
     end
-    local name = NextTaunt(usedIndex)
+    local name = NextTaunt()
     if name then
         return text .. " → " .. name
     end
-    return text .. " " .. (usedIndex and L.NO_OTHER_TAUNT or L.NO_TAUNT_READY)
+    return text .. " " .. L.NO_TAUNT_READY
 end
 
 -- 지금 대상을 탱킹 중인 다른 파티·공격대원. 없으면 대상의 대상(펫이나 NPC일 수 있다).
@@ -1107,7 +1106,7 @@ local function CheckTaunt(now)
         -- 실패를 알렸으니 같은 뺏김을 어그로 뺏김으로 또 울리지 않는다.
         heldTarget = false
         if readable and not IsTargetDead() then
-            ShowAlert("tauntMiss", TauntAdvice(tauntUsed, L.TAUNT_FAILED))
+            ShowAlert("tauntMiss", L.TAUNT_FAILED)
         end
     end
 end
@@ -1143,7 +1142,7 @@ local function CheckAggroLost(now)
     if holder then
         text = text .. " " .. HolderLabel(holder)
     end
-    text = TauntAdvice(nil, text)
+    text = TauntAdvice(text)
     -- 어그로가 오가도 소리와 기록은 REPEAT_SECONDS에 한 번만 내고, 그 사이에는 글자만 바꾼다.
     if CanAlert("aggroLost", now, REPEAT_SECONDS) then
         ShowAlert("aggroLost", text)
@@ -1165,14 +1164,13 @@ local function OnSpellSucceeded(spellID)
         return
     end
     local name = C_Spell.GetSpellName(spellID)
-    local index = name and tauntIndexes[name]
-    if not index then
+    if not (name and tauntNames[name]) then
         return
     end
     -- 이미 탱킹 중인 몹에게 쓴 도발은 결과를 판단할 수 없다.
     local readable, isTanking = ReadTargetThreat("player")
     if readable and not isTanking and UnitCanAttack("player", "target") then
-        tauntAt, tauntUsed = GetTime(), index
+        tauntAt = GetTime()
         tauntDeadline = tauntAt + TAUNT_CHECK_SECONDS
     end
 end
@@ -1203,20 +1201,20 @@ local function Scan()
 end
 
 local function LoadTauntNames()
-    for index, ranks in ipairs(TAUNTS[playerClass] or {}) do
+    for _, ranks in ipairs(TAUNTS[playerClass] or {}) do
         for _, spellID in ipairs(ranks) do
             local name = C_Spell.GetSpellName(spellID)
             if name then
-                tauntIndexes[name] = index
+                tauntNames[name] = true
             end
         end
     end
 end
 
--- 미리보기에 쓸 도발 이름. 도발이 없는 직업은 전사 것을 보여 준다.
-local function PreviewTauntName(index)
+-- 미리보기에 쓸 첫 도발 이름. 도발이 없는 직업은 전사 것을 보여 준다.
+local function PreviewTauntName()
     local taunts = TAUNTS[playerClass] or TAUNTS.WARRIOR
-    return C_Spell.GetSpellName(taunts[index][1]) or "?"
+    return C_Spell.GetSpellName(taunts[1][1]) or "?"
 end
 
 local function ShowTest()
@@ -1225,7 +1223,7 @@ local function ShowTest()
         Present("threat", L.TEST_THREAT)
     end)
     C_Timer.After(2, function()
-        Present("tauntMiss", L.TAUNT_FAILED .. " → " .. PreviewTauntName(2))
+        Present("tauntMiss", L.TAUNT_FAILED)
     end)
     C_Timer.After(3, function()
         Present("tankState", TANK_STATE_WARNINGS[playerClass] or TANK_STATE_WARNINGS.WARRIOR)
@@ -1240,7 +1238,7 @@ local function ShowTest()
     end)
     -- 도발 줄(4번째)의 다른 경보다. 2초의 도발 실패가 사라진 뒤에 나온다.
     C_Timer.After(6, function()
-        Present("aggroLost", L.AGGRO_LOST .. " " .. L.MEMBER .. " " .. L.TANK_TAG .. " → " .. PreviewTauntName(1))
+        Present("aggroLost", L.AGGRO_LOST .. " " .. L.MEMBER .. " " .. L.TANK_TAG .. " → " .. PreviewTauntName())
     end)
 end
 
