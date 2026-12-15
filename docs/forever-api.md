@@ -13,6 +13,11 @@
 - 인터페이스 번호는 16001이고, 클래식 직업(전사와 도적만 마나 없음)이다. 엔진은 현대 엔진(12.x 계열)이라 숨김 값(secret)과 `issecretvalue`가 있다. (확인)
 - 한국어 클라이언트 글꼴은 `Fonts\2002.ttf`다. EllesmereUI UI 배율 0.711에서 글이 재어 본 값보다 몇 % 넓게 그려진다. (확인)
 - 설정 > 애드온에 보이려면 `Settings.RegisterCanvasLayoutCategory`와 `Settings.RegisterAddOnCategory`가 필요하다. (확인)
+- 소리 `SOUNDKIT.UI_RAID_BOSS_WHISPER_WARNING`(37666)은 포에버의 SoundKit 표에서 음량 1%로 나와 들리지 않는다
+  (코드: Polestar Rares.lua 주석, #3158). TankAlert 도발 실패를 `/tankalert test`로 띄웠을 때 글자만 나오고
+  소리가 나지 않았다(확인, 2026-12-15). 또 DBM은 "보스 감정 표현 숨기기"(HideBossEmoteFrame2)가 켜져 있으면
+  보스 전투 동안 그 소리 파일(876098)과 `RAID_BOSS_EMOTE_WARNING`(567394)을 끈다(코드: DBM-Core). 이 사용자는
+  켜 두었다. 경보 소리로 쓰지 않는다.
 
 ## 전투와 위협
 
