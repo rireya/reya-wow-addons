@@ -12,6 +12,11 @@ local MESSAGE_SECONDS = 2.5
 local REPEAT_SECONDS = 3
 -- 위협 경보는 대상을 바꿀 때마다 다시 판단해서, 던전에서 같은 파티원 경보가 5초에 3번 떴다.
 local THREAT_REPEAT_SECONDS = 10
+-- 오프탱 위협 사전 경보: 다른 탱커의 위협이 내 위협의 이 %에 닿으면 알리고, 아래 값 밑으로 내려가야 다시
+-- 알린다. 근접은 110%에서 어그로를 가져가므로 90%면 20% 여유가 있다(2026-12-16 사용자: 뺏기기 전에 알려 줘).
+local OFFTANK_WARN_PERCENT = 90
+local OFFTANK_RESET_PERCENT = 80
+local OFFTANK_REPEAT_SECONDS = 10
 -- 도발 직후 위협 값이 갱신되기를 기다리는 시간이다.
 local TAUNT_CHECK_SECONDS = 0.8
 local DEFAULT_WARN_PERCENT = 90
@@ -91,6 +96,8 @@ local ALERTS = {
     tauntMiss = { line = 4, r = 1, g = 0.2, b = 0.2, sound = SOUNDKIT.RAID_WARNING },
     -- 어그로 뺏김도 "도발을 눌러라"는 뜻이라 도발 실패와 같은 소리를 낸다.
     aggroLost = { line = 4, r = 1, g = 0.2, b = 0.2, sound = SOUNDKIT.RAID_WARNING },
+    -- 뺏기기 전 경보라 뺏김(빨강, 공격대 경보)과 색·소리를 다르게 한다. 준비 확인 소리는 포에버에서 들린다(Polestar).
+    offtank = { line = 4, r = 1, g = 0.5, b = 0, sound = SOUNDKIT.READY_CHECK },
     attackOff = { line = 5, r = 1, g = 0.2, b = 0.2 },
     behind = { line = 6, r = 1, g = 0.2, b = 0.2, sound = SOUNDKIT.ALARM_CLOCK_WARNING_3 or SOUNDKIT.RAID_WARNING },
 }
@@ -123,6 +130,7 @@ local EN = {
     AGGRO_LOST = "Aggro lost!",
     TANK_TAG = "(tank)",
     NO_TAUNT_READY = "(no taunt ready)",
+    OFFTANK_NEAR = "Aggro risk! %s %d%%",
     ATTACK_OFF = "Auto attack off!",
     BEHIND = "Not facing target!",
     NOT_DEFENSIVE_STANCE = "Not in Defensive Stance!",
@@ -155,13 +163,15 @@ local EN = {
     STATUS_WARN = "Threat alert at %s%%, unreadable reads: %d",
     STATUS_ALERTS = "Auto attack alert: %s, pull check list: %s",
     STATUS_BEHIND = "Facing alert: %s, facing errors read: %d, unreadable errors: %d",
-    STATUS_LOST = "Aggro lost alert: %s",
-    STATUS_COMMANDS = "/tankalert test, on, off, auto, warn <number>, attack, facing, lost, pull, move, move reset",
+    STATUS_LOST = "Aggro lost alert: %s, off-tank threat alert: %s",
+    STATUS_COMMANDS = "/tankalert test, on, off, auto, warn <number>, attack, facing, lost, offtank, pull, move,"
+        .. " move reset",
     WARN_SET = "Threat alert at %s%%",
     WARN_RANGE = "Enter a threat alert value between %d and %d.",
     ATTACK_ALERT_SET = "Auto attack alert: %s",
     BEHIND_ALERT_SET = "Facing alert: %s",
     LOST_ALERT_SET = "Aggro lost alert: %s",
+    OFFTANK_ALERT_SET = "Off-tank threat alert: %s",
     PULL_CHECK_SET = "Pull check list: %s",
     PULL_RESET = "Pull check reset to default (centered below alerts).",
     PULL_MOVE_AGAIN = "Drag the pull check, then type /tankalert move again to lock it.",
@@ -184,15 +194,18 @@ local EN = {
     BEHIND_NOTE = "When standing, red text and sound if not facing your tank target.",
     LOST_ALERT = "Aggro lost alert",
     LOST_NOTE = "Red text and sound when someone takes your target, with a ready taunt.",
+    OFFTANK_ALERT = "Off-tank threat alert",
+    OFFTANK_NOTE = "Orange text and sound when another tank reaches %d%% of your threat on your target.",
     PULL_CHECK = "Pull check list",
     PULL_NOTE = "Out of combat in dungeons, shows party mana as a vertical list.",
     COMMANDS_HEADING = "Commands",
     COMMAND_LIST = "/tankalert\n/tankalert test\n/tankalert auto · on · off\n/tankalert warn <number>\n"
-        .. "/tankalert attack\n/tankalert facing\n/tankalert lost\n/tankalert pull\n/tankalert move\n"
-        .. "/tankalert move reset",
+        .. "/tankalert attack\n/tankalert facing\n/tankalert lost\n/tankalert offtank\n/tankalert pull\n"
+        .. "/tankalert move\n/tankalert move reset",
     COMMAND_HELP = "Show current status\nPreview alerts\nSet when to alert\nSet threat alert level\n"
         .. "Turn auto attack alert on/off\nTurn facing alert on/off\nTurn aggro lost alert on/off\n"
-        .. "Turn pull check list on/off\nMove pull check (type again to lock)\nReset pull check position",
+        .. "Turn off-tank threat alert on/off\nTurn pull check list on/off\n"
+        .. "Move pull check (type again to lock)\nReset pull check position",
 }
 local KO = {
     -- PREFIX와 TITLE은 두 언어 모두 EN 값을 쓴다.
@@ -206,6 +219,7 @@ local KO = {
     AGGRO_LOST = "어그로 뺏김!",
     TANK_TAG = "(탱커)",
     NO_TAUNT_READY = "(도발 대기 중)",
+    OFFTANK_NEAR = "어그로 위험! %s %d%%",
     ATTACK_OFF = "자동 공격 꺼짐!",
     BEHIND = "대상 방향 틀림!",
     NOT_DEFENSIVE_STANCE = "방어 태세 아님!",
@@ -238,13 +252,15 @@ local KO = {
     STATUS_WARN = "위협 경보 기준: %s%%, 읽지 못한 값: %d회",
     STATUS_ALERTS = "자동 공격 꺼짐 경보: %s, 풀 체크 줄: %s",
     STATUS_BEHIND = "대상 방향 경보: %s, 방향 오류 읽음: %d회, 못 읽은 오류: %d회",
-    STATUS_LOST = "어그로 뺏김 경보: %s",
-    STATUS_COMMANDS = "/tankalert test, on, off, auto, warn 숫자, attack, facing, lost, pull, move, move reset",
+    STATUS_LOST = "어그로 뺏김 경보: %s, 오프탱 위협 경보: %s",
+    STATUS_COMMANDS = "/tankalert test, on, off, auto, warn 숫자, attack, facing, lost, offtank, pull, move,"
+        .. " move reset",
     WARN_SET = "위협 경보 기준: %s%%",
     WARN_RANGE = "위협 경보 기준은 %d에서 %d 사이로 입력해 주세요.",
     ATTACK_ALERT_SET = "자동 공격 꺼짐 경보: %s",
     BEHIND_ALERT_SET = "대상 방향 경보: %s",
     LOST_ALERT_SET = "어그로 뺏김 경보: %s",
+    OFFTANK_ALERT_SET = "오프탱 위협 경보: %s",
     PULL_CHECK_SET = "풀 체크 줄: %s",
     PULL_RESET = "풀 체크를 처음 자리(경보 줄 아래 가운데)로 되돌렸습니다.",
     PULL_MOVE_AGAIN = "풀 체크를 끌어서 옮긴 뒤 /tankalert move 를 다시 입력하면 고정됩니다.",
@@ -267,15 +283,18 @@ local KO = {
     BEHIND_NOTE = "서 있을 때 탱킹 대상이 앞에 없으면 소리와 빨간 글자로 알립니다.",
     LOST_ALERT = "어그로 뺏김 경보",
     LOST_NOTE = "탱킹하던 대상을 남이 가져가면 소리와 빨간 글자로 알리고 쓸 도발을 보여 줍니다.",
+    OFFTANK_ALERT = "오프탱 위협 경보",
+    OFFTANK_NOTE = "탱킹 중인 대상에서 다른 탱커의 위협이 내 위협의 %d%%에 닿으면 주황 글자와 소리로 알립니다.",
     PULL_CHECK = "풀 체크 줄",
     PULL_NOTE = "파티 던전에서 전투 밖일 때 파티원 마나를 세로 목록으로 보여 줍니다.",
     COMMANDS_HEADING = "명령어",
     COMMAND_LIST = "/tankalert\n/tankalert test\n/tankalert auto · on · off\n/tankalert warn 숫자\n"
-        .. "/tankalert attack\n/tankalert facing\n/tankalert lost\n/tankalert pull\n/tankalert move\n"
-        .. "/tankalert move reset",
+        .. "/tankalert attack\n/tankalert facing\n/tankalert lost\n/tankalert offtank\n/tankalert pull\n"
+        .. "/tankalert move\n/tankalert move reset",
     COMMAND_HELP = "지금 상태 보기\n경보 미리보기\n켜는 때 바꾸기\n위협 경보 기준 바꾸기\n"
         .. "자동 공격 꺼짐 경보 켜기·끄기\n대상 방향 경보 켜기·끄기\n어그로 뺏김 경보 켜기·끄기\n"
-        .. "풀 체크 줄 켜기·끄기\n풀 체크 위치 옮기기 (다시 입력하면 고정)\n풀 체크 위치 처음으로",
+        .. "오프탱 위협 경보 켜기·끄기\n풀 체크 줄 켜기·끄기\n풀 체크 위치 옮기기 (다시 입력하면 고정)\n"
+        .. "풀 체크 위치 처음으로",
 }
 local L = setmetatable(GetLocale() == "koKR" and KO or {}, { __index = EN })
 
@@ -305,6 +324,8 @@ local targetWarned = false
 local tauntDeadline, tauntAt
 -- 지금 대상을 내가 탱킹하는 것을 본 뒤인지. 그 뒤에 탱킹이 끝나면 어그로 뺏김이다.
 local heldTarget = false
+-- 오프탱 위협 경보: 이번에 문턱을 넘어 알렸는지, 그 글을 띄워 두었는지
+local offtankWarned, offtankShown = false, false
 local tankStateShown = false
 local tankStateSoundPlayed = false
 local tankStateMissingSince
@@ -414,6 +435,9 @@ local function InitDB()
     if TankAlertDB.lostAlert == nil then
         TankAlertDB.lostAlert = true
     end
+    if TankAlertDB.offtankAlert == nil then
+        TankAlertDB.offtankAlert = true
+    end
     if TankAlertDB.pullCheck == nil then
         TankAlertDB.pullCheck = true
     end
@@ -436,6 +460,8 @@ end
 local function Present(kind, text, keepShown, silent)
     local alert = ALERTS[kind]
     local line = lines[alert.line]
+    -- 한 줄을 여러 경보가 나눠 쓰므로(4번째 줄) 지금 어느 경보의 글인지 적어 둔다.
+    line.kind = kind
     line:SetText(text)
     line:SetTextColor(alert.r, alert.g, alert.b)
     line:Show()
@@ -1151,6 +1177,73 @@ local function CheckAggroLost(now)
     end
 end
 
+-- 오프탱 위협 경보를 내린다. 같은 줄에 다른 경보(어그로 뺏김 등)가 떠 있으면 그 글은 둔다.
+local function ReleaseOfftank()
+    offtankWarned = false
+    if offtankShown then
+        offtankShown = false
+        local line = lines[ALERTS.offtank.line]
+        if line.kind == "offtank" then
+            line:Hide()
+        end
+    end
+end
+
+-- 지금 대상을 내가 탱킹하는 동안 역할 TANK인 다른 사람의 위협이 내 위협의 OFFTANK_WARN_PERCENT에 닿으면
+-- 뺏기기 전에 알린다(2026-12-16 사용자: 오프탱에게 뺏긴 뒤면 이미 문제다). 다섯째 값 raw(위협 값)로
+-- 직접 비율을 잰다. 셋째·넷째 값(scaled, rawPct)은 포에버에서 120~255로 읽혀 믿기 어렵다.
+-- 떠 있는 동안 숫자를 고치되, 같은 줄의 다른 경보는 새로 넘을 때만 덮는다.
+local function CheckOfftank(now)
+    if not (TankAlertDB.offtankAlert and IsWatching() and IsInGroup() and IsTrue(UnitAffectingCombat("player"))
+        and HasHostileTarget() and not IsPlayerDead()) then
+        ReleaseOfftank()
+        return
+    end
+    local isTanking, _, _, _, myRaw = UnitDetailedThreatSituation("player", "target")
+    if not (IsTrue(isTanking) and not issecretvalue(myRaw) and type(myRaw) == "number" and myRaw > 0) then
+        ReleaseOfftank()
+        return
+    end
+    local units, count = PARTY_UNITS, GetNumSubgroupMembers()
+    if IsInRaid() then
+        units, count = RAID_UNITS, GetNumGroupMembers()
+    end
+    local topUnit, topPercent = nil, 0
+    for index = 1, count do
+        local unit = units[index]
+        if IsOtherPlayer(unit) and RoleOf(unit) == "TANK" then
+            local _, _, _, _, raw = UnitDetailedThreatSituation(unit, "target")
+            CountRead("offtankThreat", raw)
+            if not issecretvalue(raw) and type(raw) == "number" then
+                local percent = raw * 100 / myRaw
+                if percent > topPercent then
+                    topUnit, topPercent = unit, percent
+                end
+            end
+        end
+    end
+    local line = lines[ALERTS.offtank.line]
+    if topUnit and topPercent >= OFFTANK_WARN_PERCENT then
+        local text = L.OFFTANK_NEAR:format(MemberLabel(topUnit), math.floor(topPercent))
+        if not offtankWarned then
+            offtankWarned, offtankShown = true, true
+            -- 소리와 기록은 한 사람당 OFFTANK_REPEAT_SECONDS에 한 번, 그 사이에 다시 넘으면 글자만.
+            if CanAlert(topUnit .. "offtank", now, OFFTANK_REPEAT_SECONDS) then
+                ShowAlert("offtank", text, true)
+            else
+                Present("offtank", text, true, true)
+            end
+        elseif line.kind == "offtank" or not line:IsShown() then
+            offtankShown = true
+            Present("offtank", text, true, true)
+        end
+    elseif topPercent < OFFTANK_RESET_PERCENT then
+        ReleaseOfftank()
+    elseif offtankShown and line.kind == "offtank" then
+        Present("offtank", L.OFFTANK_NEAR:format(MemberLabel(topUnit), math.floor(topPercent)), true, true)
+    end
+end
+
 local function OnSpellSucceeded(spellID)
     CountRead("castSpellID", spellID)
     if TankAlertDB.mode == "off" or issecretvalue(spellID) then
@@ -1181,6 +1274,7 @@ local function Scan()
         SetAttackWarning(false)
         SetBehindWarning(false)
         heldTarget = false
+        ReleaseOfftank()
         if not pullMoving then
             pullFrame:Hide()
         end
@@ -1189,6 +1283,7 @@ local function Scan()
     local now = GetTime()
     CheckTaunt(now)
     CheckAggroLost(now)
+    CheckOfftank(now)
     CheckTankState(now)
     CheckAutoAttack(now)
     CheckBehind(now)
@@ -1240,6 +1335,10 @@ local function ShowTest()
     C_Timer.After(6, function()
         Present("aggroLost", L.AGGRO_LOST .. " " .. L.MEMBER .. " " .. L.TANK_TAG .. " → " .. PreviewTauntName())
     end)
+    -- 오프탱 위협 경보는 실제로는 뺏기기 전에 나온다. 6초의 어그로 뺏김을 덮는다.
+    C_Timer.After(7, function()
+        Present("offtank", L.OFFTANK_NEAR:format(L.MEMBER, 92))
+    end)
 end
 
 local function SetWarnPercent(percent)
@@ -1270,7 +1369,7 @@ local function ShowStatus()
     Say(L.STATUS_ALERTS:format(TankAlertDB.attackAlert and L.ON or L.OFF,
         TankAlertDB.pullCheck and L.ON or L.OFF))
     Say(L.STATUS_BEHIND:format(TankAlertDB.behindAlert and L.ON or L.OFF, facingErrors, unreadableErrors))
-    Say(L.STATUS_LOST:format(TankAlertDB.lostAlert and L.ON or L.OFF))
+    Say(L.STATUS_LOST:format(TankAlertDB.lostAlert and L.ON or L.OFF, TankAlertDB.offtankAlert and L.ON or L.OFF))
     Say(L.STATUS_COMMANDS)
 end
 
@@ -1293,6 +1392,9 @@ SlashCmdList.TANKALERT = function(message)
     elseif command == "lost" then
         TankAlertDB.lostAlert = not TankAlertDB.lostAlert
         Say(L.LOST_ALERT_SET:format(TankAlertDB.lostAlert and L.ON or L.OFF))
+    elseif command == "offtank" then
+        TankAlertDB.offtankAlert = not TankAlertDB.offtankAlert
+        Say(L.OFFTANK_ALERT_SET:format(TankAlertDB.offtankAlert and L.ON or L.OFF))
     elseif command == "pull" then
         TankAlertDB.pullCheck = not TankAlertDB.pullCheck
         Say(L.PULL_CHECK_SET:format(TankAlertDB.pullCheck and L.ON or L.OFF))
@@ -1469,8 +1571,13 @@ local function CreateSettingsPage()
     lost:SetScript("OnClick", function(self)
         TankAlertDB.lostAlert = self:GetChecked() and true or false
     end)
+    local offtank = PageCheck(page, L.OFFTANK_ALERT, L.OFFTANK_NOTE:format(OFFTANK_WARN_PERCENT))
+    offtank:SetPoint("TOPLEFT", lost, "BOTTOMLEFT", 0, -14)
+    offtank:SetScript("OnClick", function(self)
+        TankAlertDB.offtankAlert = self:GetChecked() and true or false
+    end)
     local pull = PageCheck(page, L.PULL_CHECK, L.PULL_NOTE)
-    pull:SetPoint("TOPLEFT", lost, "BOTTOMLEFT", 0, -14)
+    pull:SetPoint("TOPLEFT", offtank, "BOTTOMLEFT", 0, -14)
     pull:SetScript("OnClick", function(self)
         TankAlertDB.pullCheck = self:GetChecked() and true or false
     end)
@@ -1496,6 +1603,7 @@ local function CreateSettingsPage()
         attack:SetChecked(TankAlertDB.attackAlert == true)
         behind:SetChecked(TankAlertDB.behindAlert == true)
         lost:SetChecked(TankAlertDB.lostAlert == true)
+        offtank:SetChecked(TankAlertDB.offtankAlert == true)
         pull:SetChecked(TankAlertDB.pullCheck == true)
     end
     Sync()
@@ -1543,7 +1651,7 @@ events:SetScript("OnEvent", function(self, event, first, second, third)
     elseif event == "PLAYER_LEAVE_COMBAT" then
         attacking = false
     elseif event == "PLAYER_TARGET_CHANGED" then
-        targetWarned, tauntDeadline, facingErrorAt, heldTarget = false, nil, nil, false
+        targetWarned, tauntDeadline, facingErrorAt, heldTarget, offtankWarned = false, nil, nil, false, false
     elseif event == "PLAYER_REGEN_ENABLED" then
         targetWarned, facingErrorAt, heldTarget = false, nil, false
     elseif event == "GROUP_ROSTER_UPDATE" then
