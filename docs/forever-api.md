@@ -28,8 +28,9 @@
 | `UnitDetailedThreatSituation(파티 토큰, "target")` | 읽힘. 대상 위협과 isTanking (확인) |
 | ↳ 다섯 값의 뜻 | isTanking, status, scaled(내 어그로 선 대비 %, 100이면 가져감), rawPct(탱커 위협 대비 %), raw(위협 값). 탱커의 rawPct는 낡거나 255에서 막힐 수 있다 (코드: EllesmereUI Forever Essentials). TankAlert 위협 경보의 scaled가 120~231로 읽힌 적이 있어서, 오프탱 경보는 raw끼리 나눈다 |
 | 이름표 유닛(nameplateN)의 위협 | 숨김 값. 표시에만 쓸 수 있다 (코드: EllesmereUI) |
-| `UNIT_SPELLCAST_SUCCEEDED`의 spellID | 읽힘 (확인) |
-| `C_Spell.GetSpellCooldown`의 isActive, isOnGCD | 숨김 아님 (코드: EllesmereUI). isOnGCD는 쿨다운 이벤트 밖에서 비어 있을 수 있다. 포에버에서 읽히는지는 **모름**: TankAlert가 tauntCooldown.*로 센다 |
+| `UNIT_SPELLCAST_SUCCEEDED`의 spellID (나) | 읽힘 (확인) |
+| `UNIT_SPELLCAST_SUCCEEDED`의 spellID (다른 파티·공격대원), 멀리 있는 사람의 시전 신호 | **모름**. TankAlert 다른 탱커 도발 실패 경보가 groupCastSpellID.*로 센다 (2026-12-16) |
+| `C_Spell.GetSpellCooldown`의 isActive, isOnGCD | 숨김 아님 (코드: EllesmereUI). isOnGCD는 쿨다운 이벤트 밖에서 비어 있을 수 있다. 포에버에서 읽히는지는 **모름**. TankAlert가 쓰다가 2026-12-16에 뺐다(도발 권하기 없앰) |
 | 도발 저항·면역 | 전투 기록이 막혀서 직접은 모른다. TankAlert는 도발 뒤 0.8초 안에 isTanking이 되는지로 판단한다 (게임에서 **아직 안 봄**) |
 | 버프 | 숨김일 수 있다. 정의의 격노는 전투 중에 못 읽는다 (확인) |
 | `PLAYER_SWING(duration, swingType)`, `C_SwingTimer`, `PLAYER_SWING_RANGE_UPDATE` | 포에버 전용 평타 신호 (코드: EllesmereUI) |
