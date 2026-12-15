@@ -26,6 +26,7 @@
 | 전투 기록 `COMBAT_LOG_EVENT_UNFILTERED` | **막힘**. 등록하면 ADDON_ACTION_FORBIDDEN이다. 누가 누구를 쳤는지, 쳐냄과 막기를 알 수 없다 (코드: Attune, DBM) |
 | `UnitThreatSituation(파티 토큰)` | 읽힘 (확인: 던전에서 수십만 번 읽어 숨김 0) |
 | `UnitDetailedThreatSituation(파티 토큰, "target")` | 읽힘. 대상 위협과 isTanking (확인) |
+| ↳ 다섯 값의 뜻 | isTanking, status, scaled(내 어그로 선 대비 %, 100이면 가져감), rawPct(탱커 위협 대비 %), raw(위협 값). 탱커의 rawPct는 낡거나 255에서 막힐 수 있다 (코드: EllesmereUI Forever Essentials). TankAlert 위협 경보의 scaled가 120~231로 읽힌 적이 있어서, 오프탱 경보는 raw끼리 나눈다 |
 | 이름표 유닛(nameplateN)의 위협 | 숨김 값. 표시에만 쓸 수 있다 (코드: EllesmereUI) |
 | `UNIT_SPELLCAST_SUCCEEDED`의 spellID | 읽힘 (확인) |
 | `C_Spell.GetSpellCooldown`의 isActive, isOnGCD | 숨김 아님 (코드: EllesmereUI). isOnGCD는 쿨다운 이벤트 밖에서 비어 있을 수 있다. 포에버에서 읽히는지는 **모름**: TankAlert가 tauntCooldown.*로 센다 |
