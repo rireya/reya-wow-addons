@@ -28,6 +28,7 @@ UnitName UnitClass UnitLevel UnitGUID UnitExists UnitIsUnit UnitIsPlayer UnitIsC
 UnitIsDeadOrGhost UnitCanAttack UnitAffectingCombat UnitGroupRolesAssigned UnitThreatSituation
 UnitDetailedThreatSituation UnitHasEffectivelyTankAura UnitPowerPercent UnitPowerType GetUnitSpeed
 GetShapeshiftFormID
+IsPlayerSpell   # 2026-12-15 TankAlert 도발 등급 고르기. EllesmereUI가 포에버에서 쓴다
 
 # 파티, 길드, 인스턴스
 IsInGroup IsInRaid IsInGuild IsInInstance GetInstanceInfo GetNumGroupMembers GetNumSubgroupMembers
