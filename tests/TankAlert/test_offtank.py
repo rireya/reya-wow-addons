@@ -204,9 +204,9 @@ case("L 도발 성공 글은 덮지 않음",
      {4.0: shown("도발 성공", "tauntHit"), 5.0: shown("도발 성공", "tauntHit"),
       6.5: shown("어그로 위험! 탱커 95%")})
 case("M 뺏기면 어그로 뺏김 글을 지우지 않음",
-     run(RISE + [(4.0, "me", (True, False, 1000)), (4.0, "alert", "aggroLost", "어그로 뺏김! 탱커 → 도발")]),
+     run(RISE + [(4.0, "me", (True, False, 1000)), (4.0, "alert", "aggroLost", "어그로 뺏김! 탱커 (탱커)")]),
      [(3.0, "offtank", "어그로 위험! 탱커 92%", True)],
-     {4.0: shown("어그로 뺏김! 탱커 → 도발", "aggroLost"), 6.5: HIDDEN})
+     {4.0: shown("어그로 뺏김! 탱커 (탱커)", "aggroLost"), 6.5: HIDDEN})
 case("N 뺏겼다 되찾았는데 여전히 높으면 다시 띄움(10초 안이라 글자만)",
      run(RISE + [(4.0, "me", (True, False, 1000)), (5.0, "me", (True, True, 1000))], until=14),
      [(3.0, "offtank", "어그로 위험! 탱커 92%", True)],
