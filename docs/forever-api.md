@@ -23,6 +23,8 @@
 | `UnitDetailedThreatSituation(파티 토큰, "target")` | 읽힘. 대상 위협과 isTanking (확인) |
 | 이름표 유닛(nameplateN)의 위협 | 숨김 값. 표시에만 쓸 수 있다 (코드: EllesmereUI) |
 | `UNIT_SPELLCAST_SUCCEEDED`의 spellID | 읽힘 (확인) |
+| `C_Spell.GetSpellCooldown`의 isActive, isOnGCD | 숨김 아님 (코드: EllesmereUI). isOnGCD는 쿨다운 이벤트 밖에서 비어 있을 수 있다. 포에버에서 읽히는지는 **모름**: TankAlert가 tauntCooldown.*로 센다 |
+| 도발 저항·면역 | 전투 기록이 막혀서 직접은 모른다. TankAlert는 도발 뒤 0.8초 안에 isTanking이 되는지로 판단한다 (게임에서 **아직 안 봄**) |
 | 버프 | 숨김일 수 있다. 정의의 격노는 전투 중에 못 읽는다 (확인) |
 | `PLAYER_SWING(duration, swingType)`, `C_SwingTimer`, `PLAYER_SWING_RANGE_UPDATE` | 포에버 전용 평타 신호 (코드: EllesmereUI) |
 | `UI_ERROR_MESSAGE`(오류 종류, 글), `GetGameMessageInfo` | 읽힘 (코드: EllesmereUI가 종류 이름을 모두 읽는다). 방향 오류를 읽는지는 **모름**: TankAlert 대상 방향 경보가 세고 있다 |
