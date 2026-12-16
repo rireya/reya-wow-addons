@@ -31,6 +31,8 @@
 | `UNIT_SPELLCAST_SUCCEEDED`의 spellID (나) | 읽힘 (확인) |
 | `UNIT_SPELLCAST_SUCCEEDED`의 spellID (다른 파티·공격대원), 멀리 있는 사람의 시전 신호 | **모름**. TankAlert 다른 탱커 도발 실패 경보가 groupCastSpellID.*로 센다 (2026-12-16) |
 | `C_Spell.GetSpellCooldown`의 isActive, isOnGCD | 숨김 아님 (코드: EllesmereUI). isOnGCD는 쿨다운 이벤트 밖에서 비어 있을 수 있다. 포에버에서 읽히는지는 **모름**. TankAlert가 쓰다가 2026-12-16에 뺐다(도발 권하기 없앰) |
+| `C_Container.GetItemCooldown` (물약, 전투 중) | **모름**. EllesmereUI는 숨김 값 오류를 피하려고 레이드·쐐기 전투에서 읽지 않는다(코드 주석). TankAlert 방어 물약 경보가 potionCooldown.*로 세고, 못 읽으면 마신 때부터 2분으로 본다 (2026-12-16) |
+| `UnitClassification`의 레이드 보스 "worldboss", 보스 유닛(boss1~5) | **모름**. TankAlert 방어 물약 경보가 targetClass.*로 센다 (2026-12-16) |
 | 도발 저항·면역 | 전투 기록이 막혀서 직접은 모른다. TankAlert는 도발 뒤 0.8초 안에 isTanking이 되는지로 판단한다 (게임에서 **아직 안 봄**) |
 | 버프 | 숨김일 수 있다. 정의의 격노는 전투 중에 못 읽는다 (확인) |
 | `PLAYER_SWING(duration, swingType)`, `C_SwingTimer`, `PLAYER_SWING_RANGE_UPDATE` | 포에버 전용 평타 신호 (코드: EllesmereUI) |
