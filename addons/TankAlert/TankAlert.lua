@@ -22,6 +22,17 @@ local OFFTANK_REPEAT_SECONDS = 10
 local MY_THREAT_WARN_PERCENT = 90
 local MY_THREAT_RESET_PERCENT = 80
 local MY_THREAT_REPEAT_SECONDS = 10
+-- 방어 물약 경보: 레이드에서 보스를 탱킹하는데 방어 물약 버프가 하나도 없으면 알린다(2026-12-16 사용자:
+-- "쿨마다 먹어야 하는데 계속 놓치네"). 두 물약은 물약 재사용 대기를 함께 써서 둘을 늘 함께 둘 수는 없으므로,
+-- 하나라도 있으면 조용하다. 아이템과 버프 짝은 SkillUpForever, 지속 시간은 클래식 값이고 버프를 읽으면 고친다.
+local POTIONS = {
+    { item = 13455, spell = 17540, duration = 120 },    -- 상급 돌방패 물약
+    { item = 9036, spell = 11364, duration = 180 },     -- 마법 저항 물약
+}
+local POTION_COOLDOWN_SECONDS = 120
+-- 버프가 없는 동안 글은 띄워 두고 소리만 이 간격으로 다시 낸다.
+local POTION_REPEAT_SECONDS = 20
+local BOSS_UNIT_COUNT = 5
 -- 도발 직후 위협 값이 갱신되기를 기다리는 시간이다.
 local TAUNT_CHECK_SECONDS = 0.8
 local DEFAULT_WARN_PERCENT = 90
@@ -89,6 +100,9 @@ local STATUS_HAS_AGGRO = 2
 -- (그 소리가 없는 게임이면 공격대 경보 소리).
 local ALERTS = {
     tankState = { line = 1, r = 1, g = 0.2, b = 0.2, combatSound = SOUNDKIT.RAID_WARNING },
+    -- 방어 물약은 레이드에서만 떠서 파티 던전의 태세 경고와 겹치지 않는다. 할 일을 알리는 소리(준비 확인)와
+    -- 다른 경보에 없는 보라를 쓴다.
+    potion = { line = 1, r = 0.7, g = 0.45, b = 1, sound = SOUNDKIT.READY_CHECK },
     healerAggro = { line = 2, r = 1, g = 0.2, b = 0.2, sound = SOUNDKIT.RAID_WARNING },
     aggro = { line = 2, r = 1, g = 0.2, b = 0.2 },
     near = { line = 3, r = 1, g = 0.82, b = 0 },
@@ -144,6 +158,7 @@ local EN = {
     NOT_DEFENSIVE_STANCE = "Not in Defensive Stance!",
     NOT_BEAR_FORM = "Not in Bear Form!",
     NO_RIGHTEOUS_FURY = "No Righteous Fury!",
+    DRINK_POTION = "Drink a defense potion!",
     TEST_HEALER_AGGRO = "Healer has aggro!",
     TEST_THREAT = "Party member at 92% threat",
     PULL_HINT = "Drag, then type /tankalert move to lock",
@@ -173,8 +188,9 @@ local EN = {
     STATUS_BEHIND = "Facing alert: %s, facing errors read: %d, unreadable errors: %d",
     STATUS_LOST = "Aggro lost alert: %s, off-tank threat alert: %s",
     STATUS_OTHER = "Other tank taunt alert: %s, my threat alert: %s",
+    STATUS_POTION = "Defense potion alert: %s",
     STATUS_COMMANDS = "/tankalert test, on, off, auto, warn <number>, attack, facing, lost, offtank, othertaunt, mythreat,"
-        .. " pull, move, move reset",
+        .. " potion, pull, move, move reset",
     WARN_SET = "Threat alert at %s%%",
     WARN_RANGE = "Enter a threat alert value between %d and %d.",
     ATTACK_ALERT_SET = "Auto attack alert: %s",
@@ -183,6 +199,7 @@ local EN = {
     OFFTANK_ALERT_SET = "Off-tank threat alert: %s",
     OTHER_TAUNT_ALERT_SET = "Other tank taunt alert: %s",
     MY_THREAT_ALERT_SET = "My threat alert: %s",
+    POTION_ALERT_SET = "Defense potion alert: %s",
     PULL_CHECK_SET = "Pull check list: %s",
     PULL_RESET = "Pull check reset to default (centered below alerts).",
     PULL_MOVE_AGAIN = "Drag the pull check, then type /tankalert move again to lock it.",
@@ -211,13 +228,15 @@ local EN = {
     OTHER_TAUNT_NOTE = "Pink text and sound when a group member's taunt doesn't take their target in %s seconds.",
     MY_THREAT_ALERT = "My threat alert",
     MY_THREAT_NOTE = "Light blue text and sound when your threat reaches %d%% of the tank holding your target.",
+    POTION_ALERT = "Defense potion alert",
+    POTION_NOTE = "In raids, purple text and sound while tanking a boss with no Stoneshield or Magic Resistance.",
     PULL_CHECK = "Pull check list",
     PULL_NOTE = "Out of combat in dungeons, shows party mana as a vertical list.",
     COMMANDS_HEADING = "Commands",
     COMMAND_LIST = "/tankalert\n/tankalert test\n/tankalert auto · on · off\n/tankalert warn <number>\n"
         .. "/tankalert <alert>\n\n/tankalert move\n/tankalert move reset",
     COMMAND_HELP = "Show current status\nPreview alerts\nSet when to alert\nSet threat alert level\n"
-        .. "Turn an alert on/off:\nattack, facing, lost, offtank, othertaunt, mythreat, pull\n"
+        .. "Turn an alert on/off:\nattack, facing, lost, offtank, othertaunt, mythreat, potion, pull\n"
         .. "Move pull check (type again to lock)\nReset pull check position",
 }
 local KO = {
@@ -239,6 +258,7 @@ local KO = {
     NOT_DEFENSIVE_STANCE = "방어 태세 아님!",
     NOT_BEAR_FORM = "곰 변신 아님!",
     NO_RIGHTEOUS_FURY = "정의의 격노 없음!",
+    DRINK_POTION = "방어 물약 먹어!",
     TEST_HEALER_AGGRO = "힐러 파티원 어그로!",
     TEST_THREAT = "파티원 위협 92%",
     PULL_HINT = "끌어서 옮긴 뒤 /tankalert move 로 고정",
@@ -268,8 +288,9 @@ local KO = {
     STATUS_BEHIND = "대상 방향 경보: %s, 방향 오류 읽음: %d회, 못 읽은 오류: %d회",
     STATUS_LOST = "어그로 뺏김 경보: %s, 오프탱 위협 경보: %s",
     STATUS_OTHER = "다른 탱커 도발 실패 경보: %s, 내 위협 경보: %s",
+    STATUS_POTION = "방어 물약 경보: %s",
     STATUS_COMMANDS = "/tankalert test, on, off, auto, warn 숫자, attack, facing, lost, offtank, othertaunt, mythreat,"
-        .. " pull, move, move reset",
+        .. " potion, pull, move, move reset",
     WARN_SET = "위협 경보 기준: %s%%",
     WARN_RANGE = "위협 경보 기준은 %d에서 %d 사이로 입력해 주세요.",
     ATTACK_ALERT_SET = "자동 공격 꺼짐 경보: %s",
@@ -278,6 +299,7 @@ local KO = {
     OFFTANK_ALERT_SET = "오프탱 위협 경보: %s",
     OTHER_TAUNT_ALERT_SET = "다른 탱커 도발 실패 경보: %s",
     MY_THREAT_ALERT_SET = "내 위협 경보: %s",
+    POTION_ALERT_SET = "방어 물약 경보: %s",
     PULL_CHECK_SET = "풀 체크 줄: %s",
     PULL_RESET = "풀 체크를 처음 자리(경보 줄 아래 가운데)로 되돌렸습니다.",
     PULL_MOVE_AGAIN = "풀 체크를 끌어서 옮긴 뒤 /tankalert move 를 다시 입력하면 고정됩니다.",
@@ -306,13 +328,15 @@ local KO = {
     OTHER_TAUNT_NOTE = "다른 파티·공격대원이 도발하고 %s초 안에 그 대상을 잡지 못하면 분홍 글자와 소리로 알립니다.",
     MY_THREAT_ALERT = "내 위협 경보",
     MY_THREAT_NOTE = "다른 탱커가 잡은 내 대상에서 내 위협이 그 탱커의 %d%%에 닿으면 하늘색 글자와 소리로 알립니다.",
+    POTION_ALERT = "방어 물약 경보",
+    POTION_NOTE = "레이드에서 보스를 탱킹할 때 돌방패·마법 저항 물약 버프가 없으면 보라 글자와 소리로 알립니다.",
     PULL_CHECK = "풀 체크 줄",
     PULL_NOTE = "파티 던전에서 전투 밖일 때 파티원 마나를 세로 목록으로 보여 줍니다.",
     COMMANDS_HEADING = "명령어",
     COMMAND_LIST = "/tankalert\n/tankalert test\n/tankalert auto · on · off\n/tankalert warn 숫자\n"
         .. "/tankalert 경보 이름\n\n/tankalert move\n/tankalert move reset",
     COMMAND_HELP = "지금 상태 보기\n경보 미리보기\n켜는 때 바꾸기\n위협 경보 기준 바꾸기\n"
-        .. "경보 켜기·끄기:\nattack, facing, lost, offtank, othertaunt, mythreat, pull\n"
+        .. "경보 켜기·끄기:\nattack, facing, lost, offtank, othertaunt, mythreat, potion, pull\n"
         .. "풀 체크 위치 옮기기 (다시 입력하면 고정)\n풀 체크 위치 처음으로",
 }
 local L = setmetatable(GetLocale() == "koKR" and KO or {}, { __index = EN })
@@ -350,6 +374,8 @@ local allTauntNames = {}
 local otherTaunts = {}
 -- 내 위협 경보: 이번에 문턱을 넘어 알렸는지, 그 글을 띄워 두었는지
 local myThreatWarned, myThreatShown = false, false
+-- 방어 물약 경보를 띄워 두었는지, 마지막 소리 시각, 마지막으로 방어 물약을 마신 시각(재사용 대기를 못 읽을 때 쓴다)
+local potionShown, potionSoundAt, potionDrankAt = false, nil, nil
 local tankStateShown = false
 local tankStateSoundPlayed = false
 local tankStateMissingSince
@@ -467,6 +493,9 @@ local function InitDB()
     end
     if TankAlertDB.myThreatAlert == nil then
         TankAlertDB.myThreatAlert = true
+    end
+    if TankAlertDB.potionAlert == nil then
+        TankAlertDB.potionAlert = true
     end
     if TankAlertDB.pullCheck == nil then
         TankAlertDB.pullCheck = true
@@ -697,7 +726,11 @@ local function SetTankStateWarning(text)
         ShowAlert("tankState", text, true)
     elseif not text and tankStateShown then
         tankStateShown = false
-        lines[ALERTS.tankState.line]:Hide()
+        -- 1번째 줄은 방어 물약 경보도 쓴다. 그 글은 두고 태세 경고일 때만 지운다.
+        local line = lines[ALERTS.tankState.line]
+        if line.kind == "tankState" then
+            line:Hide()
+        end
     end
 end
 
@@ -755,6 +788,97 @@ end
 
 local function IsTrue(value)
     return not issecretvalue(value) and value and true or false
+end
+
+-- 방어 물약 버프가 있는지. 읽을 수 있으면 끝나는 시각과 지속 시간을 적어 둔다. 전투 중에는 버프가 숨김이라
+-- 적어 둔 끝나는 시각(전투 전에 읽었거나 마신 때부터 잰 것)으로 판단한다. 정의의 격노와 같은 방법이다.
+local function ReadPotionBuff(potion, now)
+    local allSecret = C_Secrets.ShouldAurasBeSecret()
+    local spellSecret = C_Secrets.ShouldSpellAuraBeSecret(potion.spell)
+    if not (issecretvalue(allSecret) or issecretvalue(spellSecret)) and allSecret == false and spellSecret == false then
+        local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, potion.spell)
+        if ok and not issecretvalue(aura) then
+            if not aura then
+                potion.expires = nil
+                return false
+            end
+            local expires, duration = aura.expirationTime, aura.duration
+            if not issecretvalue(expires) and type(expires) == "number" and expires > 0 then
+                potion.expires = expires
+            end
+            if not issecretvalue(duration) and type(duration) == "number" and duration > 0 then
+                potion.duration = duration
+            end
+            return true
+        end
+    end
+    return potion.expires ~= nil and now < potion.expires
+end
+
+-- 물약을 지금 마실 수 있는지. 두 물약은 재사용 대기를 함께 쓴다. 읽지 못하면 마지막으로 방어 물약을 마신
+-- 때부터 POTION_COOLDOWN_SECONDS로 본다(다른 물약을 마신 것은 그때 모른다). 읽히는지 게임에서 보려고 센다.
+local function PotionReady(now)
+    for _, potion in ipairs(POTIONS) do
+        local start, duration, enable = C_Container.GetItemCooldown(potion.item)
+        CountRead("potionCooldown", duration)
+        if not (issecretvalue(start) or issecretvalue(duration) or issecretvalue(enable))
+            and type(start) == "number" and type(duration) == "number" then
+            -- enable이 꺼져 있으면 재사용 대기가 전투가 끝난 뒤에 시작한다(지금은 마실 수 없다).
+            if enable == 0 or enable == false then
+                return false
+            end
+            return not (duration > 0 and start + duration > now)
+        end
+    end
+    return not potionDrankAt or now >= potionDrankAt + POTION_COOLDOWN_SECONDS
+end
+
+-- 가방에 방어 물약이 하나라도 있는지. 읽지 못하면 있는 것으로 본다.
+local function HasPotions()
+    for _, potion in ipairs(POTIONS) do
+        local count = C_Item.GetItemCount(potion.item)
+        if issecretvalue(count) or type(count) ~= "number" or count > 0 then
+            return true
+        end
+    end
+    return false
+end
+
+-- 보스를 내가 탱킹 중인지. 보스 유닛(boss1~5)이 있으면 그것을, 아니면 분류가 worldboss인 지금 대상을 본다.
+-- 포에버에서 보스 유닛이 생기는지, 레이드 보스가 worldboss로 읽히는지 몰라서 대상 분류를 센다.
+local function IsTankingBoss()
+    for index = 1, BOSS_UNIT_COUNT do
+        local unit = "boss" .. index
+        if UnitExists(unit) and IsTrue((UnitDetailedThreatSituation("player", unit))) then
+            return true
+        end
+    end
+    if not UnitExists("target") then
+        return false
+    end
+    local class = UnitClassification("target")
+    CountRead("targetClass", class)
+    if issecretvalue(class) or class ~= "worldboss" then
+        return false
+    end
+    return IsTrue((UnitDetailedThreatSituation("player", "target")))
+end
+
+-- 버프가 없는 동안 글을 띄워 두고, 소리는 나타날 때와 그 뒤 POTION_REPEAT_SECONDS마다 낸다. 기록은 처음 한 번.
+local function SetPotionWarning(show, now)
+    if show and not potionShown then
+        potionShown, potionSoundAt = true, now
+        ShowAlert("potion", L.DRINK_POTION, true)
+    elseif show and now - potionSoundAt >= POTION_REPEAT_SECONDS then
+        potionSoundAt = now
+        PlayAlertSound(ALERTS.potion.sound)
+    elseif not show and potionShown then
+        potionShown = false
+        local line = lines[ALERTS.potion.line]
+        if line.kind == "potion" then
+            line:Hide()
+        end
+    end
 end
 
 -- 자동 공격을 켜고 끌 때 PLAYER_ENTER_COMBAT, PLAYER_LEAVE_COMBAT이 온다. 놓친 경우를 위해 지금 상태도 함께 본다.
@@ -1218,6 +1342,24 @@ local function CheckOfftank(now)
     end
 end
 
+-- 레이드에서 전투 중 보스를 탱킹하는데 방어 물약 버프가 하나도 없고, 물약을 마실 수 있고 가방에 있으면 알린다.
+-- 버프는 볼 때가 아니어도 틱마다 읽어서, 전투 전에 마신 물약의 끝나는 시각을 적어 둔다.
+local function CheckPotion(now)
+    local active = false
+    for _, potion in ipairs(POTIONS) do
+        if ReadPotionBuff(potion, now) then
+            active = true
+        end
+    end
+    local _, instanceType = IsInInstance()
+    local show = TankAlertDB.potionAlert and IsWatching() and instanceType == "raid"
+        and IsTrue(UnitAffectingCombat("player")) and not IsPlayerDead() and IsTankingBoss()
+    if show then
+        show = not active and PotionReady(now) and HasPotions()
+    end
+    SetPotionWarning(show and true or false, now)
+end
+
 -- 다른 파티·공격대원이 도발을 쓰면 결과를 기다린다. 공격대에서는 같은 시전이 같은 조의 partyN으로도 와서,
 -- 파티에서는 partyN, 공격대에서는 raidN만 본다. 역할은 보지 않는다(도발을 쓴 것이 탱킹하려 한 것이다).
 -- 다른 사람의 기술 번호가 포에버에서 읽히는지 게임에서 확인하려고 센다.
@@ -1369,6 +1511,16 @@ local function OnSpellSucceeded(spellID)
         SetTankStateWarning(nil)
         return
     end
+    -- 방어 물약: 전투 중에는 버프를 읽을 수 없어서, 마신 때부터 지속 시간만큼 있는 것으로 본다.
+    for _, potion in ipairs(POTIONS) do
+        if spellID == potion.spell then
+            local now = GetTime()
+            potion.expires = now + potion.duration
+            potionDrankAt = now
+            SetPotionWarning(false, now)
+            return
+        end
+    end
     local name = C_Spell.GetSpellName(spellID)
     if not (name and tauntNames[name]) then
         return
@@ -1390,6 +1542,7 @@ local function Scan()
         ReleaseOfftank()
         ReleaseMyThreat()
         wipe(otherTaunts)
+        SetPotionWarning(false, GetTime())
         if not pullMoving then
             pullFrame:Hide()
         end
@@ -1402,6 +1555,7 @@ local function Scan()
     CheckOtherTaunts(now)
     CheckMyThreat(now)
     CheckTankState(now)
+    CheckPotion(now)
     CheckAutoAttack(now)
     CheckBehind(now)
     UpdatePullCheck(now)
@@ -1462,6 +1616,10 @@ local function ShowTest()
     C_Timer.After(9, function()
         Present("myThreat", L.MY_THREAT_HIGH:format(L.MEMBER, 92))
     end)
+    -- 방어 물약은 실제로는 레이드 보스 전투에서만, 1번째 줄(3초의 태세 경고 자리)에 나온다.
+    C_Timer.After(10, function()
+        Present("potion", L.DRINK_POTION)
+    end)
 end
 
 local function SetWarnPercent(percent)
@@ -1495,6 +1653,7 @@ local function ShowStatus()
     Say(L.STATUS_LOST:format(TankAlertDB.lostAlert and L.ON or L.OFF, TankAlertDB.offtankAlert and L.ON or L.OFF))
     Say(L.STATUS_OTHER:format(TankAlertDB.otherTauntAlert and L.ON or L.OFF,
         TankAlertDB.myThreatAlert and L.ON or L.OFF))
+    Say(L.STATUS_POTION:format(TankAlertDB.potionAlert and L.ON or L.OFF))
     Say(L.STATUS_COMMANDS)
 end
 
@@ -1526,6 +1685,9 @@ SlashCmdList.TANKALERT = function(message)
     elseif command == "mythreat" then
         TankAlertDB.myThreatAlert = not TankAlertDB.myThreatAlert
         Say(L.MY_THREAT_ALERT_SET:format(TankAlertDB.myThreatAlert and L.ON or L.OFF))
+    elseif command == "potion" then
+        TankAlertDB.potionAlert = not TankAlertDB.potionAlert
+        Say(L.POTION_ALERT_SET:format(TankAlertDB.potionAlert and L.ON or L.OFF))
     elseif command == "pull" then
         TankAlertDB.pullCheck = not TankAlertDB.pullCheck
         Say(L.PULL_CHECK_SET:format(TankAlertDB.pullCheck and L.ON or L.OFF))
@@ -1717,8 +1879,13 @@ local function CreateSettingsPage()
     myThreat:SetScript("OnClick", function(self)
         TankAlertDB.myThreatAlert = self:GetChecked() and true or false
     end)
+    local potion = PageCheck(page, L.POTION_ALERT, L.POTION_NOTE)
+    potion:SetPoint("TOPLEFT", myThreat, "BOTTOMLEFT", 0, -14)
+    potion:SetScript("OnClick", function(self)
+        TankAlertDB.potionAlert = self:GetChecked() and true or false
+    end)
     local pull = PageCheck(page, L.PULL_CHECK, L.PULL_NOTE)
-    pull:SetPoint("TOPLEFT", myThreat, "BOTTOMLEFT", 0, -14)
+    pull:SetPoint("TOPLEFT", potion, "BOTTOMLEFT", 0, -14)
     pull:SetScript("OnClick", function(self)
         TankAlertDB.pullCheck = self:GetChecked() and true or false
     end)
@@ -1747,6 +1914,7 @@ local function CreateSettingsPage()
         offtank:SetChecked(TankAlertDB.offtankAlert == true)
         otherTaunt:SetChecked(TankAlertDB.otherTauntAlert == true)
         myThreat:SetChecked(TankAlertDB.myThreatAlert == true)
+        potion:SetChecked(TankAlertDB.potionAlert == true)
         pull:SetChecked(TankAlertDB.pullCheck == true)
     end
     Sync()
